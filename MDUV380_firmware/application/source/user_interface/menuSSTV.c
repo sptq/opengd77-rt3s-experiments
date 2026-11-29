@@ -456,6 +456,48 @@ static void drawPictureBarEmcom(const sstvRxStatus_t *st, const aprsRxStatus_t *
 }
 #endif
 
+// --- Voice prompts, spelled where there is no recording. Not while a picture comes in: a
+// prompt pauses the decoder (the audio path). SK1 says the current state.
+static void announce(bool header)
+{
+	char line[40];
+	sstvRxStatus_t st;
+	aprsRxStatus_t rx;
+	themeItem_t colour;
+
+	sstvRxGetStatus(&st);
+	aprsRxGetStatus(&rx);
+
+	voicePromptsInit();
+	if (header)
+	{
+		voicePromptsAppendPrompt(PROMPT_SILENCE);
+		voicePromptsAppendLanguageString(currentLanguage->sstv);
+		voicePromptsAppendPrompt(PROMPT_SILENCE);
+	}
+
+	if (hasPicture)
+	{
+		voicePromptsAppendString(st.modeName);
+		voicePromptsAppendPrompt(PROMPT_SILENCE);
+		if (st.state == SSTV_RX_RECEIVING)
+		{
+			snprintf(line, sizeof(line), "%u/%u", (unsigned)(st.row + 1), (unsigned)SSTV_RX_ROWS);
+			voicePromptsAppendString(line);
+		}
+		else
+		{
+			voicePromptsAppendString(savedPicture ? "DONE SAVED" : "DONE");
+		}
+		voicePromptsAppendPrompt(PROMPT_SILENCE);
+	}
+
+	voicePromptsAppendString(rxStateText(&rx, &colour));
+	voicePromptsAppendPrompt(PROMPT_SILENCE);
+	freqText(line, sizeof(line));
+	voicePromptsAppendString(line);
+}
+
 static void updateScreen(void)
 {
 	sstvRxStatus_t st;
@@ -463,6 +505,8 @@ static void updateScreen(void)
 
 	sstvRxGetStatus(&st);
 	aprsRxGetStatus(&rx);
+
+	bool finished = ((st.state == SSTV_RX_DONE) && (lastState == SSTV_RX_RECEIVING));
 
 	// a new picture starts: the whole screen goes to the picture
 	if ((st.state == SSTV_RX_RECEIVING) && (lastState != SSTV_RX_RECEIVING))
@@ -507,6 +551,12 @@ static void updateScreen(void)
 		drawIdle(&st, &rx);
 	}
 	displayRender();
+
+	if (finished && (voicePromptsIsPlaying() == false)) // the picture is in: "<mode> DONE"
+	{
+		announce(false);
+		voicePromptsPlay();
+	}
 }
 
 static void exitCallback(void *data)
@@ -554,11 +604,28 @@ menuStatus_t menuSSTV(uiEvent_t *ev, bool isFirstRun)
 	{
 		menuDataGlobal.numItems = 0;
 		sstvScreenStart(ev->time);
+		announce(true);
+		promptsPlayNotAfterTx();
 		return MENU_STATUS_SUCCESS;
 	}
 
 	if (ev->hasEvent)
 	{
+		if ((ev->events & BUTTON_EVENT) && BUTTONCHECK_SHORTUP(ev, BUTTON_SK1) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2) == 0) &&
+				(ev->keys.key == 0) && (nonVolatileSettings.audioPromptMode >= AUDIO_PROMPT_MODE_VOICE_THRESHOLD))
+		{
+			if (voicePromptsIsPlaying())
+			{
+				voicePromptsTerminate();
+			}
+			else
+			{
+				announce(false);
+				voicePromptsPlay();
+			}
+			return MENU_STATUS_SUCCESS;
+		}
+
 		if ((ev->events & FUNCTION_EVENT) && (ev->function == FUNC_REDRAW))
 		{
 			updateScreen();
@@ -581,6 +648,8 @@ menuStatus_t menuSSTV(uiEvent_t *ev, bool isFirstRun)
 				savedPicture = false;
 				lastState = SSTV_RX_IDLE;
 				updateScreen();
+				announce(false);
+				voicePromptsPlay();
 			}
 			else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && BUTTONCHECK_DOWN(ev, BUTTON_SK2))
 			{
@@ -593,6 +662,8 @@ menuStatus_t menuSSTV(uiEvent_t *ev, bool isFirstRun)
 				lastState = SSTV_RX_IDLE;
 				soundSetMelody(MELODY_ACK_BEEP);
 				updateScreen();
+				announce(false);
+				voicePromptsPlay();
 			}
 		}
 	}

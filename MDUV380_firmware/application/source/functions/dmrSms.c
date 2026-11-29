@@ -468,6 +468,7 @@ void dmrSmsTick(void)
 	dmrSmsPeerName(info.src, peer, sizeof(peer));
 	snprintf(note, sizeof(note), "SMS %s:%s", peer, text);
 	uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, note, false);
+	voicePromptsSayStringWhenIdle(note); // Fork: spelled, not over another prompt
 #if defined(HAS_EVENT_LOG)
 	eventLogAdd(EVENT_LOG_MSG_IN, "%u:%s", (unsigned)info.src, text);
 #endif

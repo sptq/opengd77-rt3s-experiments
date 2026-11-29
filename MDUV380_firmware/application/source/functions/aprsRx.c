@@ -25,6 +25,7 @@
 #include "functions/voicePrompts.h"
 #include "interfaces/i2s.h"
 #include "user_interface/menuSystem.h"
+#include "user_interface/uiLocalisation.h"
 #if defined(HAS_GPS)
 #include "interfaces/gps.h"
 #endif
@@ -274,6 +275,7 @@ static void stqcCallDone(const aprsRxStqcCall_t *call)
 	{
 		snprintf(buf, sizeof(buf), "STQC %s", text);
 		uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+		voicePromptsSayStringWhenIdle(buf); // Fork: spelled, not over another prompt
 	}
 }
 
@@ -431,6 +433,11 @@ void aprsRxToggleBackground(void)
 	aprsRxSetBackground(!backgroundOn);
 	settingsSetOptionBit(BIT_APRS_RX_BACKGROUND, backgroundOn);
 	uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1500U, (backgroundOn ? "APRS RX: on" : "APRS RX: off"), false);
+	voicePromptsInit();
+	voicePromptsAppendLanguageString(currentLanguage->APRS);
+	voicePromptsAppendString("RX");
+	voicePromptsAppendLanguageString(backgroundOn ? currentLanguage->on : currentLanguage->off);
+	voicePromptsPlay();
 }
 
 uint32_t aprsRxGetGeneration(void)
@@ -570,6 +577,7 @@ static void notifyBackground(const aprsRxStation_t *st, bool hasPos)
 	}
 
 	uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+	voicePromptsSayStringWhenIdle(buf);
 }
 
 // --- Messages --------------------------------------------------------------------
@@ -738,6 +746,7 @@ static void showTxError(aprsInfoTxResult_t res)
 		uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2500U,
 				((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no ch. config" : "APRS: TX not allowed"), true);
 		soundSetMelody(MELODY_ERROR_BEEP);
+		voicePromptsSayStringWhenIdle((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no ch. config" : "APRS: TX not allowed");
 	}
 }
 
@@ -776,6 +785,7 @@ static void handleMessage(const aprsRxFrame_t *frame, uint32_t now)
 					eventLogAdd(EVENT_LOG_MSG_OUT, "%s", buf);
 #endif
 					uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+					voicePromptsSayStringWhenIdle(buf);
 					soundSetMelody(msg.isAck ? MELODY_ACK_BEEP : MELODY_NACK_BEEP);
 					break;
 				}
@@ -815,6 +825,7 @@ static void handleMessage(const aprsRxFrame_t *frame, uint32_t now)
 
 			snprintf(buf, sizeof(buf), "%s:%s", p.src, msg.text);
 			uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, MSG_NOTIFICATION_MS, buf, false);
+			voicePromptsSayStringWhenIdle(buf);
 #if defined(HAS_EVENT_LOG)
 			eventLogAdd(EVENT_LOG_MSG_IN, "%s:%s", p.src, msg.text);
 #endif
@@ -900,6 +911,7 @@ static void messagesTxTick(uint32_t now)
 	{
 		m->kind = APRS_MSG_OUT_FAILED;
 		uiNotificationShowKind(UI_ALERT_WARNING, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, "APRS msg: no ACK", false);
+		voicePromptsSayStringWhenIdle("APRS msg: no ACK");
 		soundSetMelody(MELODY_NACK_BEEP);
 		return;
 	}
@@ -953,6 +965,7 @@ static void dtmfBackgroundTick(void)
 				{
 					snprintf(buf, sizeof(buf), "DTMF %s", dtmfSequence);
 					uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+					voicePromptsSayStringWhenIdle(buf);
 				}
 				dtmfSequenceLen = 0U;
 			}

@@ -2532,6 +2532,7 @@ void emcomSosRequest(void)
 
 	pendingSince = now;
 	uiNotificationShowKind(UI_ALERT_QUESTION, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 3000U, (sosOn ? "Again: SOS OFF" : "Again: SOS ON"), false);
+	voicePromptsSayString(sosOn ? "Again: SOS OFF" : "Again: SOS ON"); // Fork: spelled
 	soundSetMelody(MELODY_KEY_BEEP);
 }
 
@@ -2544,6 +2545,7 @@ void emcomSosToggle(void)
 	drawn.valid = false;
 
 	uiNotificationShowKind((sosOn ? UI_ALERT_WARNING : UI_ALERT_INFO), NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2000U, (sosOn ? "SOS: ON" : "SOS: OFF"), false);
+	voicePromptsSayString(sosOn ? "SOS: ON" : "SOS: OFF");
 #if defined(HAS_EVENT_LOG)
 	eventLogAdd(EVENT_LOG_SOS, "%s", (sosOn ? "SOS ON" : "SOS OFF"));
 #endif
@@ -2598,6 +2600,7 @@ static void sosSend(void)
 		case APRS_INFO_TX_NOT_ALLOWED:
 			uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2500U,
 					((res == APRS_INFO_TX_NO_CONFIG) ? "SOS: no APRS config" : "SOS: TX not allowed"), true);
+			voicePromptsSayStringWhenIdle((res == APRS_INFO_TX_NO_CONFIG) ? "SOS: no APRS config" : "SOS: TX not allowed");
 			sosNextMs = (ticksGetMillis() + SOS_INTERVAL_MS);
 			break;
 		case APRS_INFO_TX_CHANNEL_BUSY:
@@ -2668,6 +2671,7 @@ void emcomSosTick(void)
 		{
 			sosPauseShown = true;
 			uiNotificationShowKind(UI_ALERT_WARNING, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2000U, "SOS PAUSED", false);
+			voicePromptsSayStringWhenIdle("SOS PAUSED");
 		}
 		return;
 	}
