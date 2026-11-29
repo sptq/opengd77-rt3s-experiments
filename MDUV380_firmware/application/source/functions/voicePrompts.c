@@ -33,6 +33,8 @@
 #include "functions/rxPowerSaving.h"
 #include "functions/blackout.h"
 #include "hardware/radioHardwareInterface.h"
+#include "functions/trx.h"
+#include <stdio.h>
 
 const uint32_t VOICE_PROMPTS_DATA_MAGIC = 0x5056;//'VP'
 const uint32_t VOICE_PROMPTS_DATA_VERSION =
@@ -70,7 +72,7 @@ static volatile uint32_t promptTail = 0; // used within ISR
 
 static __attribute__((section(".ccmram"))) uint8_t ambeData[AMBE_DATA_BUFFER_SIZE];
 
-#define VOICE_PROMPTS_SEQUENCE_BUFFER_SIZE 128
+#define VOICE_PROMPTS_SEQUENCE_BUFFER_SIZE 256 // Fork: 128 -> 256, a spelled DMR SMS (140 chars) with its header fits
 
 typedef struct
 {
@@ -79,7 +81,7 @@ typedef struct
 	uint32_t  Length;
 } VoicePromptsSequence_t;
 
-static __attribute__((section(".ccmram"))) VoicePromptsSequence_t voicePromptsCurrentSequence =
+static VoicePromptsSequence_t voicePromptsCurrentSequence = // Fork: in the RAM, the CCM RAM is full
 {
 	.Pos = 0,
 	.Length = 0
@@ -133,6 +135,20 @@ bool voicePromptsCheckMagicAndVersion(uint32_t *bufferAddress)
 
 // Fork: a prompt number is playable when both its TOC entry and the next one exist
 #define VOICE_PROMPT_IN_TOC(n) (((n) >= 0) && (((n) + 1) < VOICE_PROMPTS_TOC_SIZE))
+
+// Fork: the voice pack has a recording for this prompt (n in the TOC), as tested by the playback
+static bool voicePromptHasRecording(int n)
+{
+	return ((tableOfContents[n] != 0) && (tableOfContents[n + 1] > tableOfContents[n]));
+}
+
+#if ! defined(LANGUAGE_BUILD_JAPANESE)
+// Fork: accented letters of the font (HX8353E_charset.h, codes 127..255) have no prompt, they are
+// spelled as their base letter (Ą -> A, ł -> L, ó -> O, ...). ' ': no letter, spelled as silence.
+static const char accentedBaseLetter[] =
+		"CCCCAAEE" "LLNSNSSZ" "ZZZZIISS" "GGRSREEZ" "YUUOOUUN" "N DD    " "        " "        "  // 127..190
+		" AAAAAA " "CEEEEIII" "IDNOOOOO" " OUUUUY " "SAAAAAA " "CEEEEIII" "IDNOOOOO" " OUUUUY " "Y"; // 191..255
+#endif
 
 static void getAmbeData(int offset, int length)
 {
@@ -293,43 +309,52 @@ void voicePromptsAppendString(const char *promptString)
 
 	while (*promptString != 0)
 	{
-		if ((*promptString >= '0') && (*promptString <= '9'))
+		uint8_t c = (uint8_t)*promptString;
+
+#if ! defined(LANGUAGE_BUILD_JAPANESE)
+		if ((c >= 127) && (c != 176))
 		{
-			voicePromptsAppendPrompt(*promptString - '0' + PROMPT_0);
+			c = (uint8_t)accentedBaseLetter[c - 127];
 		}
-		else if ((*promptString >= 'A') && (*promptString <= 'Z'))
+#endif
+
+		if ((c >= '0') && (c <= '9'))
 		{
-			voicePromptsAppendPrompt(*promptString - 'A' + PROMPT_A);
+			voicePromptsAppendPrompt(c - '0' + PROMPT_0);
 		}
-		else if ((*promptString >= 'a') && (*promptString <= 'z'))
+		else if ((c >= 'A') && (c <= 'Z'))
 		{
-			voicePromptsAppendPrompt(*promptString - 'a' + PROMPT_A);
+			voicePromptsAppendPrompt(c - 'A' + PROMPT_A);
 		}
-		else if (*promptString == '.')
+		else if ((c >= 'a') && (c <= 'z'))
+		{
+			voicePromptsAppendPrompt(c - 'a' + PROMPT_A);
+		}
+		else if (c == '.')
 		{
 			voicePromptsAppendPrompt(PROMPT_POINT);
 		}
-		else if (*promptString == '+')
+		else if (c == '+')
 		{
 			voicePromptsAppendPrompt(PROMPT_PLUS);
 		}
-		else if (*promptString == '-')
+		else if (c == '-')
 		{
 			voicePromptsAppendPrompt(PROMPT_MINUS);
 		}
-		else if (*promptString == '%')
+		else if (c == '%')
 		{
 			voicePromptsAppendPrompt(PROMPT_PERCENT);
 		}
-		else if (*promptString == '*')
+		else if (c == '*')
 		{
 			voicePromptsAppendPrompt(PROMPT_STAR);
 		}
-		else if (*promptString == '#')
+		else if (c == '#')
 		{
 			voicePromptsAppendPrompt(PROMPT_HASH);
 		}
-		else if (*promptString == 176)
+		else if (c == 176)
 		{
 			voicePromptsAppendPrompt(PROMPT_DEGREES);
 		}
@@ -350,6 +375,71 @@ void voicePromptsAppendInteger(int32_t value)
 	voicePromptsAppendString(buf);
 }
 
+// Fork: helpers for the fork screens, which spell what has no recording
+void voicePromptsSayString(const char *text)
+{
+	voicePromptsInit();
+	voicePromptsAppendString(text);
+	voicePromptsPlay();
+}
+
+// A background event (APRS message, decoded DTMF, ...): only when no prompt is playing and the
+// radio is not transmitting, so it never cuts a prompt short
+void voicePromptsSayStringWhenIdle(const char *text)
+{
+	if ((voicePromptsIsPlaying() == false) && (trxTransmissionEnabled == false))
+	{
+		voicePromptsSayString(text);
+	}
+}
+
+// "0.85", "12.3", "123" + kilometres
+void voicePromptsAppendDistanceKm(double km)
+{
+	char buf[16];
+	uint32_t t = (uint32_t)((km * ((km < 1.0) ? 100.0 : 10.0)) + 0.5);
+
+	if ((km < 1.0) && (t < 100U))
+	{
+		snprintf(buf, sizeof(buf), "0.%02u", (unsigned)t);
+	}
+	else if (km < 1.0)
+	{
+		snprintf(buf, sizeof(buf), "1.0"); // 0.995 .. 0.999
+	}
+	else if (km < 100.0)
+	{
+		snprintf(buf, sizeof(buf), "%u.%u", (unsigned)(t / 10U), (unsigned)(t % 10U));
+	}
+	else
+	{
+		snprintf(buf, sizeof(buf), "%u", (unsigned)(km + 0.5));
+	}
+	voicePromptsAppendString(buf);
+	voicePromptsAppendPrompt(PROMPT_KILOMETERS);
+}
+
+// How long ago: seconds, minutes or hours
+void voicePromptsAppendAge(uint32_t s)
+{
+
+	if (s < 60U)
+	{
+		voicePromptsAppendInteger((int32_t)s);
+		voicePromptsAppendPrompt(PROMPT_SECONDS);
+	}
+	else if (s < 3600U)
+	{
+		voicePromptsAppendInteger((int32_t)(s / 60U));
+		voicePromptsAppendPrompt(PROMPT_MINUTES);
+	}
+	else
+	{
+		voicePromptsAppendInteger((int32_t)(s / 3600U));
+		voicePromptsAppendLanguageString(currentLanguage->hours);
+	}
+}
+
 void voicePromptsAppendLanguageString(const char *languageStringAdd)
 {
 	if (((nonVolatileSettings.audioPromptMode < AUDIO_PROMPT_MODE_VOICE_THRESHOLD) && !temporaryOverride) || (languageStringAdd == NULL) || blackoutActive()) // Fork: blackout
@@ -368,7 +458,8 @@ void voicePromptsAppendLanguageString(const char *languageStringAdd)
 	// Fork: strings added after the end of the voice pack table of contents (SSTV, APRS RX,
 	// Event log, PACE, ...) have no recorded prompt: spell them instead of reading past
 	// tableOfContents[], which played garbage lengths and froze the radio (issue #21).
-	if (VOICE_PROMPT_IN_TOC(prompt) == false)
+	// Strings with an empty TOC entry (not recorded in this voice pack) are spelled too.
+	if ((VOICE_PROMPT_IN_TOC(prompt) == false) || (voicePromptHasRecording(prompt) == false))
 	{
 		voicePromptsAppendString(languageStringAdd);
 		return;
