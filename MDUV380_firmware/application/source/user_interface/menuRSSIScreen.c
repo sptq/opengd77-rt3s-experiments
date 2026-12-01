@@ -402,6 +402,112 @@ static void emcomRssiScreen(void)
 }
 #endif
 
+#if defined(EMCOM_UI_MONO)
+// Fork: 128 x 64 RSSI screen (MD-9600): frequency and squelch, dBm and S units, a 32 segment meter
+// (hollow segments over S9) with an S scale, the raw values on '*', key bar
+#define MONO_METER_Y   38
+#define MONO_METER_H   7
+
+static int monoSegments(int dbm)
+{
+	if (dbm <= SMETER_S0)
+	{
+		return 0;
+	}
+	if (dbm <= SMETER_S9)
+	{
+		return (((dbm - SMETER_S0) * 20) / (SMETER_S9 - SMETER_S0));
+	}
+	return CLAMP((20 + ((dbm - SMETER_S9) / 5)), 0, 32);
+}
+
+static void monoRssiScreen(void)
+{
+	static const struct { uint8_t seg; const char *label; } marks[] =
+	{
+		{ 2, "1" }, { 7, "3" }, { 11, "5" }, { 16, "7" }, { 20, "9" }, { 24, "+20" }, { 28, "+40" }
+	};
+	char buf[24];
+	int dbm = dBm[RADIO_DEVICE_PRIMARY];
+	int lit = monoSegments(dbm);
+	uint32_t f = currentChannelData->rxFreq;
+	bool analog = (trxGetMode() == RADIO_MODE_ANALOG);
+	int16_t w;
+
+	displayClearBuf();
+	emcomUiTitle(currentLanguage->rssi, (analog ? (trxGetBandwidthIs25kHz() ? "FM" : "FMN") : "DMR"));
+
+	snprintf(buf, sizeof(buf), "%u.%04u MHz", (unsigned)(f / 100000U), (unsigned)((f % 100000U) / 10U));
+	emcomUiText(0, 11, buf, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	if (analog)
+	{
+		snprintf(buf, sizeof(buf), "%d", currentSquelch());
+		w = emcomUiText((DISPLAY_SIZE_X - 1), 11, buf, FONT_SIZE_1_BOLD, THEME_ITEM_FG_DEFAULT, true);
+		emcomUiText((int16_t)(DISPLAY_SIZE_X - 1 - w - 4), 11, "SQL", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, true);
+	}
+
+	// readout: dBm (8x16) and S units (8x16)
+	snprintf(buf, sizeof(buf), "%d", dbm);
+	w = emcomUiText(0, 20, buf, FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, false);
+	emcomUiText((int16_t)(w + 2), 28, "dBm", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	if (dbm >= SMETER_S9)
+	{
+		int over = (((dbm - SMETER_S9) / 10) * 10);
+		snprintf(buf, sizeof(buf), ((over > 0) ? "S9+%d" : "S9"), over);
+	}
+	else
+	{
+		snprintf(buf, sizeof(buf), "S%d", CLAMP(((dbm - SMETER_S0) / 4), 0, 9));
+	}
+	emcomUiText((DISPLAY_SIZE_X - 1), 20, buf, FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, true);
+
+	// meter: 32 segments of 3 + 1 px
+	for (int i = 0; i < 32; i++)
+	{
+		if (i < lit)
+		{
+			if (i < 20)
+			{
+				displayFillRect((int16_t)(i * 4), MONO_METER_Y, 3, MONO_METER_H, false);
+			}
+			else
+			{
+				displayDrawRect((int16_t)(i * 4), MONO_METER_Y, 3, MONO_METER_H, true);
+			}
+		}
+		else
+		{
+			displaySetPixel((int16_t)((i * 4) + 1), (MONO_METER_Y + MONO_METER_H - 1), true); // unlit: a dot on the base line
+		}
+	}
+
+	if (displayRawValues)
+	{
+		snprintf(buf, sizeof(buf), "RAW SIG %u NOISE %u", rawSignal[RADIO_DEVICE_PRIMARY], rawNoise[RADIO_DEVICE_PRIMARY]);
+		emcomUiText(0, 47, buf, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	}
+	else
+	{
+		for (size_t i = 0; i < (sizeof(marks) / sizeof(marks[0])); i++)
+		{
+			int16_t x = (int16_t)((marks[i].seg * 4) - 1);
+			int16_t lw = (int16_t)(strlen(marks[i].label) * 6);
+			int16_t lx = (int16_t)(x - (lw / 2) + 1);
+
+			displaySetPixel(x, (MONO_METER_Y + MONO_METER_H + 1), true);
+			if (i == ((sizeof(marks) / sizeof(marks[0])) - 1))
+			{
+				lx = (int16_t)(DISPLAY_SIZE_X - lw); // the last label on the right edge, clear of "+20"
+			}
+			emcomUiText(lx, 47, marks[i].label, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+		}
+	}
+
+	emcomUiKeyBar(analog ? "UP/DN SQL *RAW RED EXIT" : "* RAW  RED EXIT");
+	displayRender();
+}
+#endif
+
 static void updateScreen(bool forceRedraw, bool isFirstRun)
 {
 	char buffer[LOCATION_TEXT_BUFFER_SIZE];
@@ -432,6 +538,11 @@ static void updateScreen(bool forceRedraw, bool isFirstRun)
 		emcomRssiScreen();
 		return;
 	}
+#endif
+#if defined(EMCOM_UI_MONO)
+	// Fork: the 128 x 64 screen draws itself whole
+	monoRssiScreen();
+	return;
 #endif
 
 	if (forceRedraw)

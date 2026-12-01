@@ -44,7 +44,9 @@ static SemaphoreHandle_t battSemaphore = NULL;
 #define DOUBLE_ARROW_HEIGHT 6
 
 #define VOLTAGE_BUFFER_LEN 128
+#if !defined(EMCOM_UI_MONO) // Fork: the 128 x 64 supply page has its own alarm level
 static const float BATTERY_CRITICAL_VOLTAGE = 66.7f;
+#endif
 static const int TEMPERATURE_CRITICAL = 500; // 50°C
 static const uint8_t daysPerMonth[12] = { 31,28,31,30,31,30,31,31,30,31,30,31 };
 static float prevAverageBatteryVoltage = 0.0f;
@@ -283,8 +285,464 @@ static void locationKeyBar(bool oneLine)
 }
 #endif
 
+#if defined(EMCOM_UI_MONO)
+//
+// Fork: 128 x 64 pages (MD-9600), drawn whole every 500 ms (mockup "supply"):
+//   SUPPLY       the 13.8 V supply: value, min / max of the graph, the last ~85 minutes, the
+//                supply seen during the last transmission and the low supply alarm level
+//   TIME / DATE  big digits, typed on the microphone keypad (0-9, GREEN saves)
+//   LOCATION     the fixed location (no GPS fix), typed as DD.DDDD DDD.DDDD
+//   TEMPERATURE  the sensor inside the CPU (the only one the MD-9600 has)
+//   SUPPLY GRAPH the same history full screen
+// The MD-9600 measures the supply voltage and the CPU temperature only: no battery, no current.
+//
+#define MONO_HIST_LEN        128                                  // one pixel per sample
+#define MONO_SAMPLE_SECS     41                                   // menuRadioInfosPushBackVoltage(): every ~41 s
+#define MONO_SUPPLY_ALARM    (CUTOFF_VOLTAGE_LOWER_HYST + 6)      // batteryIsLowVoltageWarning(), 0.1 V
+#define MONO_RIGHT           (DISPLAY_SIZE_X - 1)
+
+static int16_t monoHist[MONO_HIST_LEN];
+static size_t monoHistLen = 0;
+static int monoTxSupply = 0;                                      // 0.1 V, last reading while transmitting
+
+static void monoReadHistory(void)
+{
+	if (xSemaphoreTake(battSemaphore, (TickType_t)10) == pdTRUE)
+	{
+		if (batteryVoltageHistory.modified || (monoHistLen == 0))
+		{
+			monoHistLen = circularBufferGetData(&batteryVoltageHistory, monoHist, MONO_HIST_LEN);
+			batteryVoltageHistory.modified = false;
+		}
+		xSemaphoreGive(battSemaphore);
+	}
+}
+
+static void monoVolts(char *buf, size_t size, int tenths)
+{
+	snprintf(buf, size, "%d.%d", (tenths / 10), (tenths % 10));
+}
+
+static int monoSupplyNow(void)
+{
+	return (pureBatteryLevel ? batteryVoltage : (int)averageBatteryVoltage);
+}
+
+static void monoHistMinMax(int *lo, int *hi)
+{
+	int now = monoSupplyNow();
+
+	*lo = now;
+	*hi = now;
+	for (size_t i = 0; i < monoHistLen; i++)
+	{
+		*lo = MIN(*lo, monoHist[i]);
+		*hi = MAX(*hi, monoHist[i]);
+	}
+}
+
+// History between top and bottom (inclusive), newest sample on the right edge, one pixel per sample;
+// the scale follows the values (2 V at least), the low supply alarm level dotted when it is in range
+static void monoSupplyGraph(int16_t top, int16_t bottom, int16_t left)
+{
+	int lo, hi;
+	int16_t h = (bottom - top);
+
+	monoHistMinMax(&lo, &hi);
+	lo -= 3;
+	hi += 3;
+	if ((hi - lo) < 20)
+	{
+		int mid = ((hi + lo) / 2);
+
+		lo = (mid - 10);
+		hi = (mid + 10);
+	}
+
+	if ((MONO_SUPPLY_ALARM >= lo) && (MONO_SUPPLY_ALARM <= hi))
+	{
+		int16_t ay = (int16_t)(bottom - (((MONO_SUPPLY_ALARM - lo) * h) / (hi - lo)));
+
+		for (int16_t x = left; x < DISPLAY_SIZE_X; x += 2)
+		{
+			displaySetPixel(x, ay, true);
+		}
+	}
+
+	if (monoHistLen < 2)
+	{
+		displayPrintCentered((top + ((h - 8) / 2)), "collecting data", FONT_SIZE_1);
+		return;
+	}
+
+	int16_t px = 0, py = 0;
+	size_t first = ((monoHistLen > (size_t)(DISPLAY_SIZE_X - left)) ? (monoHistLen - (size_t)(DISPLAY_SIZE_X - left)) : 0);
+
+	for (size_t i = first; i < monoHistLen; i++)
+	{
+		int16_t x = (int16_t)(MONO_RIGHT - (int16_t)(monoHistLen - 1 - i));
+		int16_t y = (int16_t)(bottom - (((CLAMP(monoHist[i], lo, hi) - lo) * h) / (hi - lo)));
+
+		if (graphStyle == GRAPH_FILL)
+		{
+			displayDrawFastVLine(x, y, (bottom - y + 1), true);
+		}
+		else if (i == first)
+		{
+			displaySetPixel(x, y, true);
+		}
+		else
+		{
+			displayDrawLine(px, py, x, y, true);
+		}
+		px = x;
+		py = y;
+	}
+}
+
+static void monoPageCounter(char *buf, size_t size)
+{
+	snprintf(buf, size, "%d/%d", (displayMode + 1), NUM_RADIO_INFOS_MENU_ITEMS);
+}
+
+static void monoSupplyPage(void)
+{
+	char buf[24];
+	char v[8];
+	int lo, hi;
+	int now = monoSupplyNow();
+
+	monoReadHistory();
+	if (monoHistLen >= 2)
+	{
+		snprintf(buf, sizeof(buf), "%u min", (unsigned)(((monoHistLen - 1) * MONO_SAMPLE_SECS) / 60));
+	}
+	else
+	{
+		monoPageCounter(buf, sizeof(buf));
+	}
+	emcomUiTitle("SUPPLY", buf);
+
+	monoVolts(v, sizeof(v), now);
+	emcomUiText(0, 11, v, FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, false);
+	emcomUiText((int16_t)((strlen(v) * 8) + 2), 19, "V", FONT_SIZE_1_BOLD, THEME_ITEM_FG_DEFAULT, false);
+
+	monoHistMinMax(&lo, &hi);
+	monoVolts(v, sizeof(v), lo);
+	snprintf(buf, sizeof(buf), "min %s", v);
+	emcomUiText(MONO_RIGHT, 11, buf, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, true);
+	monoVolts(v, sizeof(v), hi);
+	snprintf(buf, sizeof(buf), "max %s", v);
+	emcomUiText(MONO_RIGHT, 20, buf, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, true);
+
+	if (now < MONO_SUPPLY_ALARM)
+	{
+		emcomUiChip(46, 11, "LOW", THEME_ITEM_FG_DEFAULT, EMCOM_CHIP_SOLID, false);
+	}
+
+	monoSupplyGraph(31, 52, 0);
+
+	if (monoTxSupply > 0)
+	{
+		monoVolts(v, sizeof(v), monoTxSupply);
+	}
+	else
+	{
+		snprintf(v, sizeof(v), "--.-");
+	}
+	snprintf(buf, sizeof(buf), "TX %sV  alarm ", v);
+	monoVolts(v, sizeof(v), MONO_SUPPLY_ALARM);
+	strcat(buf, v);
+	emcomUiKeyBar(buf);
+}
+
+static void monoSupplyGraphPage(void)
+{
+	char buf[12];
+	char v[8];
+	int lo, hi;
+
+	monoReadHistory();
+	monoPageCounter(buf, sizeof(buf));
+	emcomUiTitle("SUPPLY GRAPH", buf);
+	monoHistMinMax(&lo, &hi);
+	monoVolts(v, sizeof(v), hi);
+	emcomUiText(0, 11, v, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	monoVolts(v, sizeof(v), lo);
+	emcomUiText(0, 45, v, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	monoSupplyGraph(11, 52, 26);
+	emcomUiKeyBar((graphStyle == GRAPH_FILL) ? "UP/DN PAGE > LINE RED" : "UP/DN PAGE < FILL RED");
+}
+
+// Typed digits over a pattern ("__:__:__"), separators skipped
+static void monoTypedDigits(char *buf, const char *pattern)
+{
+	int pos = 0;
+
+	strcpy(buf, pattern);
+	for (int i = 0; i < keypadInputDigitsLength; i++)
+	{
+		while ((buf[pos] != 0) && (buf[pos] != '_'))
+		{
+			pos++;
+		}
+		if (buf[pos] == 0)
+		{
+			break;
+		}
+		buf[pos++] = keypadInputDigits[i];
+	}
+}
+
+static void monoEntryKeyBar(void)
+{
+	emcomUiKeyBar((keypadInputDigitsLength == 0) ? "0-9 SET UP/DN RED EXIT" : "GRN SAVE C DEL RED CLR");
+}
+
+static void monoLocalTime(void)
+{
+	time_t_custom t = uiDataGlobal.dateTimeSecs + ((nonVolatileSettings.timezone & 0x80) ? ((nonVolatileSettings.timezone & 0x7F) - 64) * (15 * 60) : 0);
+
+	gmtime_r_Custom(&t, &timeAndDate);
+}
+
+static void monoTimePage(void)
+{
+	char buf[16];
+	char counter[8];
+
+	monoPageCounter(counter, sizeof(counter));
+	emcomUiTitle(((nonVolatileSettings.timezone & 0x80) ? "TIME LOCAL" : "TIME UTC"), counter);
+
+	if (keypadInputDigitsLength == 0)
+	{
+		monoLocalTime();
+		snprintf(buf, sizeof(buf), "%02u:%02u:%02u", timeAndDate.tm_hour, timeAndDate.tm_min, timeAndDate.tm_sec);
+		if (voicePromptsIsPlaying() == false)
+		{
+			updateVoicePrompts(false, false);
+		}
+	}
+	else
+	{
+		monoTypedDigits(buf, "__:__:__");
+	}
+	emcomUiText(0, 13, buf, FONT_SIZE_4, THEME_ITEM_FG_DEFAULT, false);
+	if (keypadInputDigitsLength != 0)
+	{
+		emcomUiText(0, 47, "type HHMMSS", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	}
+	monoEntryKeyBar();
+}
+
+static void monoDatePage(void)
+{
+	char buf[16];
+	char counter[8];
+	static const char * const days[7] = { "SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY" };
+
+	monoPageCounter(counter, sizeof(counter));
+	emcomUiTitle(((nonVolatileSettings.timezone & 0x80) ? "DATE LOCAL" : "DATE UTC"), counter);
+
+	if (keypadInputDigitsLength == 0)
+	{
+		monoLocalTime();
+		snprintf(buf, sizeof(buf), "%04u-%02u-%02u", (timeAndDate.tm_year + 1900), (timeAndDate.tm_mon + 1), timeAndDate.tm_mday);
+		if ((timeAndDate.tm_wday >= 0) && (timeAndDate.tm_wday < 7))
+		{
+			displayPrintCentered(38, days[timeAndDate.tm_wday], FONT_SIZE_1);
+		}
+		if (voicePromptsIsPlaying() == false)
+		{
+			updateVoicePrompts(false, false);
+		}
+	}
+	else
+	{
+		monoTypedDigits(buf, "____-__-__");
+		displayPrintCentered(38, "type YYYYMMDD", FONT_SIZE_1);
+	}
+	displayPrintCentered(17, buf, FONT_SIZE_3);
+	monoEntryKeyBar();
+}
+
+static void monoLocationPage(void)
+{
+	char buf[LOCATION_TEXT_BUFFER_SIZE];
+	char loc[8] = { 0 };
+	char counter[8];
+	bool locIsValid = settingsLocationIsValid();
+
+	monoPageCounter(counter, sizeof(counter));
+	emcomUiTitle(currentLanguage->location, counter);
+	emcomUiText(0, 14, "LAT", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	emcomUiText(0, 31, "LON", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+
+	if (keypadInputDigitsLength == 0)
+	{
+		buildLocationAndMaidenheadStrings(buf, loc, locIsValid);
+		if (locIsValid == false)
+		{
+			snprintf(buf, sizeof(buf), "--.----  ---.----");
+		}
+		if (voicePromptsIsPlaying() == false)
+		{
+			updateVoicePrompts(false, false);
+		}
+	}
+	else
+	{
+		char pattern[20];
+
+		snprintf(pattern, sizeof(pattern), "__.____%c ___.____%c",
+				currentLanguageGetSymbol(latLonIsSouthernHemisphere ? SYMBOLS_SOUTH : SYMBOLS_NORTH),
+				currentLanguageGetSymbol(latLonIsWesternHemisphere ? SYMBOLS_WEST : SYMBOLS_EAST));
+		monoTypedDigits(buf, pattern);
+	}
+
+	// "DD.DDDDN DDD.DDDDE": the two halves on their own rows
+	buf[8] = 0;
+	emcomUiText(24, 10, buf, FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, false);
+	emcomUiText(24, 27, &buf[9], FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, false);
+
+	if (keypadInputDigitsLength != 0)
+	{
+		emcomUiText(0, 45, "UP/DN N/S  +P1 E/W", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	}
+	else if (locIsValid)
+	{
+		emcomUiText(0, 45, "LOC", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+		emcomUiText(24, 45, loc, FONT_SIZE_1_BOLD, THEME_ITEM_FG_DEFAULT, false);
+		emcomUiText(MONO_RIGHT, 45, "fixed", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, true);
+	}
+	else
+	{
+		emcomUiText(0, 45, currentLanguage->not_set, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	}
+	monoEntryKeyBar();
+}
+
+static void monoTemperaturePage(bool blink)
+{
+	char buf[16];
+	char counter[8];
+	int temperature = getTemperature();
+	int16_t w;
+
+	monoPageCounter(counter, sizeof(counter));
+	emcomUiTitle(currentLanguage->temperature, counter);
+
+	snprintf(buf, sizeof(buf), "%s%d.%d", ((temperature < 0) ? "-" : ""), (abs(temperature) / 10), (abs(temperature) % 10));
+	w = emcomUiText(0, 11, buf, FONT_SIZE_4, THEME_ITEM_FG_DEFAULT, false);
+	emcomUiText((int16_t)(w + 2), 11, currentLanguage->celcius, FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, false);
+	emcomUiText((int16_t)(w + 2), 30, "CPU", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	emcomUiText(MONO_RIGHT, 35, "10-70", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, true);
+
+	if (temperature > TEMPERATURE_CRITICAL)
+	{
+		emcomUiChip(MONO_RIGHT, 13, "HOT", THEME_ITEM_FG_DEFAULT, (blink ? EMCOM_CHIP_SOLID : EMCOM_CHIP_OUTLINE), true);
+	}
+
+	// 10 .. 70 C bar, ticks every 10 C
+	displayDrawRect(0, 45, DISPLAY_SIZE_X, 7, true);
+	displayFillRect(1, 46, (int16_t)(((DISPLAY_SIZE_X - 2) * (CLAMP(temperature, 100, 700) - 100)) / 600), 5, false);
+	for (int t = 1; t < 6; t++)
+	{
+		displaySetPixel((int16_t)((DISPLAY_SIZE_X * t) / 6), 44, true);
+	}
+
+	if ((temperature != prevTemperature) && (voicePromptsIsPlaying() == false))
+	{
+		updateVoicePrompts(false, false);
+	}
+	prevTemperature = temperature;
+	emcomUiKeyBar("UP/DN PAGE  RED EXIT");
+}
+
+static void monoUpdateScreen(void)
+{
+	static bool blink = false;
+	char buf[16];
+
+	displayClearBuf();
+
+	switch (displayMode)
+	{
+		case RADIO_INFOS_BATTERY_LEVEL:
+			monoSupplyPage();
+			if ((prevAverageBatteryVoltage != averageBatteryVoltage) && (voicePromptsIsPlaying() == false))
+			{
+				updateVoicePrompts(false, false);
+			}
+			prevAverageBatteryVoltage = averageBatteryVoltage;
+			break;
+
+		case RADIO_INFOS_CURRENT_TIME:
+			monoTimePage();
+			break;
+
+		case RADIO_INFOS_DATE:
+			monoDatePage();
+			break;
+
+		case RADIO_INFOS_LOCATION:
+			monoLocationPage();
+			break;
+
+		case RADIO_INFOS_TEMPERATURE_LEVEL:
+			monoTemperaturePage(blink);
+			break;
+
+		case RADIO_INFOS_BATTERY_GRAPH:
+			monoSupplyGraphPage();
+			break;
+
+		case RADIO_INFOS_UP_TIME:
+			emcomUiTitle(currentLanguage->uptime, NULL);
+			hours = 0;
+			minutes = 0;
+			snprintf(buf, sizeof(buf), "%u %s", hours, currentLanguage->hours);
+			displayPrintCentered(18, buf, FONT_SIZE_3);
+			snprintf(buf, sizeof(buf), "%u %s", minutes, currentLanguage->minutes);
+			displayPrintCentered(35, buf, FONT_SIZE_3);
+			if (voicePromptsIsPlaying() == false)
+			{
+				updateVoicePrompts(false, false);
+			}
+			emcomUiKeyBar("RED EXIT");
+			break;
+
+		case RADIO_INFOS_TIME_ALARM:
+			emcomUiTitle(currentLanguage->alarm_time, NULL);
+			if (keypadInputDigitsLength == 0)
+			{
+				hours = (uiDataGlobal.SatelliteAndAlarmData.alarmTime % (60 * 60 * 24)) / (60 * 60);
+				minutes = (uiDataGlobal.SatelliteAndAlarmData.alarmTime % (60 * 60)) / 60;
+				seconds = (uiDataGlobal.SatelliteAndAlarmData.alarmTime % 60);
+				snprintf(buf, sizeof(buf), "%02u:%02u:%02u", hours, minutes, seconds);
+			}
+			else
+			{
+				monoTypedDigits(buf, "__:__:__");
+			}
+			emcomUiText(0, 13, buf, FONT_SIZE_4, THEME_ITEM_FG_DEFAULT, false);
+			monoEntryKeyBar();
+			break;
+	}
+
+	blink = !blink;
+	displayRender();
+}
+#endif // EMCOM_UI_MONO
+
 static void updateScreen(uiEvent_t *ev, bool forceRedraw)
 {
+#if defined(EMCOM_UI_MONO)
+	// Fork: the 128 x 64 pages draw their whole screen
+	UNUSED_PARAMETER(ev);
+	UNUSED_PARAMETER(forceRedraw);
+	monoUpdateScreen();
+#else
 	static bool blink = false;
 	bool renderArrowOnly = true;
 	char buffer[SCREEN_LINE_BUFFER_SIZE];
@@ -936,6 +1394,7 @@ static void updateScreen(uiEvent_t *ev, bool forceRedraw)
 	displayThemeResetToDefault();
 
 	displayRenderRows((renderArrowOnly ? (DISPLAY_NUMBER_OF_ROWS - 1) : 0), DISPLAY_NUMBER_OF_ROWS);
+#endif // EMCOM_UI_MONO
 }
 
 static void handleEvent(uiEvent_t *ev)
@@ -1514,6 +1973,12 @@ void menuRadioInfosInit(void)
 // called every 2000 ticks
 void menuRadioInfosPushBackVoltage(int32_t voltage)
 {
+#if defined(EMCOM_UI_MONO)
+	if (trxTransmissionEnabled)
+	{
+		monoTxSupply = batteryVoltage; // Fork: the supply under the TX load (SUPPLY page)
+	}
+#endif
 	// Store value each 40k ticks
 	if ((battery_stack_iter == 0) || (battery_stack_iter > BATTERY_ITER_PUSHBACK))
 	{

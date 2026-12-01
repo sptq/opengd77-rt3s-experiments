@@ -32,6 +32,7 @@
 #include "user_interface/uiEmcom.h"
 #define EMCOM_FIELD_X   8   // Fork: EMCOM input field
 #define EMCOM_FIELD_Y   44
+#define MONO_BIG_DIGITS 8   // Fork, 128 x 64: up to 7 digits in 16 x 32 (the cursor needs the 8th place)
 #include "user_interface/uiLocalisation.h"
 #include "functions/voicePrompts.h"
 
@@ -146,6 +147,22 @@ static void updateCursor(void)
 				return;
 			}
 #endif
+#if defined(EMCOM_UI_MONO)
+			{
+				// Fork: 128 x 64 input field: underline cursor after the digits
+				bool big = (sLen < MONO_BIG_DIGITS);
+				int16_t cw = (big ? 16 : 8);
+
+				if ((int16_t)((sLen + 1) * cw) <= DISPLAY_SIZE_X)
+				{
+					displayFillRect((int16_t)((sLen * cw) + 1), (big ? 51 : 38), (cw - 2), 2, blink);
+				}
+				blink = !blink;
+				lastBlink = m;
+				displayRender();
+				return;
+			}
+#endif
 			sLen *= 8;
 
 			displayThemeApply(THEME_ITEM_FG_TEXT_INPUT, THEME_ITEM_BG);
@@ -222,6 +239,60 @@ static void emcomEntryScreen(void)
 }
 #endif
 
+#if defined(EMCOM_UI_MONO)
+// Fork: 128 x 64 entry (MD-9600): title bar, mode chips, the digits (16 x 32 up to 7, else 8 x 16) or
+// the contact name with its number, key bar with the microphone keys
+static void monoEntryScreen(void)
+{
+	static const char *tabs[NUM_ENTRY_ITEMS] = { "TG", "PC", "DTMF", "CON", "ID" };
+	char buf[33];
+	int16_t x = 0;
+
+	displayClearBuf();
+	emcomUiTitle(menuName[menuDataGlobal.currentItemIndex], NULL);
+
+	// the modes that apply: DTMF in FM, TG / PC / ID in DMR, the contact list in both
+	for (int i = 0; i < NUM_ENTRY_ITEMS; i++)
+	{
+		bool usable = (inAnalog ? ((i == ENTRY_DTMF) || (i == ENTRY_SELECT_CONTACT)) : (i != ENTRY_DTMF));
+		bool sel = (i == menuDataGlobal.currentItemIndex);
+
+		if (usable)
+		{
+			x += (emcomUiChip(x, 11, tabs[i], THEME_ITEM_FG_DEFAULT, (sel ? EMCOM_CHIP_SOLID : EMCOM_CHIP_OUTLINE), false) + 3);
+		}
+	}
+
+	if (pcIdx != 0)
+	{
+		codeplugUtilConvertBufToString((inAnalog ? dtmfContact.name : contact.name), buf, 16);
+		emcomUiText(0, 22, buf, FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, false);
+		emcomUiText(0, 42, (inAnalog ? "DTMF" : ((contact.callType == CONTACT_CALLTYPE_PC) ? "PC" : "TG")), FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+		emcomUiText(30, 42, digits, FONT_SIZE_1_BOLD, THEME_ITEM_FG_DEFAULT, false);
+	}
+	else
+	{
+		bool big = (strlen(digits) < MONO_BIG_DIGITS);
+
+		emcomUiText(0, (big ? 20 : 22), digits, (big ? FONT_SIZE_4 : FONT_SIZE_3), THEME_ITEM_FG_DEFAULT, false);
+	}
+
+	if (menuDataGlobal.currentItemIndex == ENTRY_SELECT_CONTACT)
+	{
+		emcomUiKeyBar("UP/DN # MODE GRN OK RED");
+	}
+	else if (inAnalog)
+	{
+		emcomUiKeyBar("GRN OK  hold A BACK");
+	}
+	else
+	{
+		emcomUiKeyBar("# MODE C DEL GRN OK RED");
+	}
+	displayRender();
+}
+#endif
+
 static void updateScreen(bool inputModeHasChanged)
 {
 	char buf[33];
@@ -288,6 +359,10 @@ static void updateScreen(bool inputModeHasChanged)
 		emcomEntryScreen();
 		return;
 	}
+#endif
+#if defined(EMCOM_UI_MONO)
+	monoEntryScreen(); // Fork: the 128 x 64 entry draws the whole screen
+	return;
 #endif
 
 	if (pcIdx == 0)

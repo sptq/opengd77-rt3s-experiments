@@ -113,8 +113,48 @@ static void emcomLockScreen(bool unlocked, const char *what)
 }
 #endif
 
+#if defined(EMCOM_UI_MONO)
+// Fork: 128 x 64 lock screen (MD-9600): title bar, the padlock (16 x 16 icon drawn x 2), what is locked,
+// how to unlock it from the front panel (P1 held = SK2, P4 = '*') or the microphone
+static void monoLockScreen(bool unlocked, const char *what)
+{
+	uiIcon_t icon = (unlocked ? UI_ICON_UNLOCK : UI_ICON_LOCK);
+
+	displayClearBuf();
+	emcomUiTitle((unlocked ? currentLanguage->unlocked : currentLanguage->locked), NULL);
+
+	for (int16_t r = 0; r < 16; r++)
+	{
+		for (int16_t b = 0; b < 16; b++)
+		{
+			if (uiIcons[icon][r] & (0x8000U >> b))
+			{
+				displayFillRect((4 + (b * 2)), (13 + (r * 2)), 2, 2, false);
+			}
+		}
+	}
+
+	if (unlocked)
+	{
+		emcomUiText(44, 24, currentLanguage->unlocked, FONT_SIZE_3, THEME_ITEM_FG_DEFAULT, false);
+		emcomUiKeyBar("");
+	}
+	else
+	{
+		if (what && what[0])
+		{
+			emcomUiText(44, 16, what, FONT_SIZE_1_BOLD, THEME_ITEM_FG_DEFAULT, false);
+		}
+		emcomUiText(44, 26, currentLanguage->locked, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+		emcomUiText(0, 47, "or hold D, then *", FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+		emcomUiKeyBar("HOLD P1 + P4 = UNLOCK");
+	}
+}
+#endif
+
 static void redrawScreen(bool update, bool state)
 {
+#if !defined(EMCOM_UI_MONO) // Fork: the 128 x 64 lock screen draws the whole screen in monoLockScreen()
 #if defined(HAS_EMCOM_COLOUR_UI)
 	// Fork: the EMCOM lock screen clears and draws the whole screen in emcomLockScreen(); only the
 	// classic frame is skipped here. The rest of this function (text, voice prompts, render and
@@ -136,6 +176,7 @@ static void redrawScreen(bool update, bool state)
 			displayDrawRoundRectWithDropShadow(4, 4, 120 + DISPLAY_H_EXTRA_PIXELS, DISPLAY_SIZE_Y - 6, 5, true);
 		}
 	}
+#endif // !EMCOM_UI_MONO
 
 	displayThemeApply((state ? THEME_ITEM_FG_ERROR_NOTIFICATION : THEME_ITEM_FG_WARNING_NOTIFICATION), THEME_ITEM_BG_NOTIFICATION);
 
@@ -168,7 +209,10 @@ static void redrawScreen(bool update, bool state)
 			emcomLockScreen(false, buf);
 		}
 		else
+#elif defined(EMCOM_UI_MONO)
+		monoLockScreen(false, buf);
 #endif
+#if !defined(EMCOM_UI_MONO)
 		{
 #if defined(PLATFORM_MD380) || defined(PLATFORM_MDUV380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD2017)
 		displayPrintCentered(16, buf, FONT_SIZE_3);
@@ -189,6 +233,7 @@ static void redrawScreen(bool update, bool state)
   #endif
 #endif
 		}
+#endif // !EMCOM_UI_MONO
 		voicePromptsInit();
 		voicePromptsAppendPrompt(PROMPT_SILENCE);
 
@@ -224,10 +269,14 @@ static void redrawScreen(bool update, bool state)
 			emcomLockScreen(true, NULL);
 		}
 		else
+#elif defined(EMCOM_UI_MONO)
+		monoLockScreen(true, NULL);
 #endif
+#if !defined(EMCOM_UI_MONO)
 		{
 			displayPrintCentered((DISPLAY_SIZE_Y - FONT_SIZE_3_HEIGHT) / 2, currentLanguage->unlocked, FONT_SIZE_3);
 		}
+#endif
 
 		voicePromptsInit();
 		voicePromptsAppendPrompt(PROMPT_SILENCE);

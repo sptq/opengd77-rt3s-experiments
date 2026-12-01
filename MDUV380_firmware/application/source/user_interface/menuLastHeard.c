@@ -47,6 +47,14 @@ static const int DISPLAYED_LINES_BASE = 3;
 // Fork: the EMCOM style keeps the bottom rows for the key bar
 #define EMCOM_LINES_MAX ((EMCOM_UI_KEYBAR_Y - 16) / MENU_ENTRY_HEIGHT)
 #define DISPLAYED_LINES_MAX ((emcomStyleEnabled() && (DISPLAYED_LINES_BASE > EMCOM_LINES_MAX)) ? EMCOM_LINES_MAX : DISPLAYED_LINES_BASE)
+#elif defined(EMCOM_UI_MONO)
+// Fork: 128 x 64 list (MD-9600): five 9 px rows between the title and the key bar; the last heard
+// list shown over the TX screen keeps the classic three rows
+#define MONO_LINES          5
+#define MONO_ROW_Y(n)       ((int16_t)(10 + ((n) * 9)))
+#define MONO_TG_X           52
+#define monoListActive()    (menuSystemGetCurrentMenuNumber() == MENU_LAST_HEARD)
+#define DISPLAYED_LINES_MAX (monoListActive() ? MONO_LINES : DISPLAYED_LINES_BASE)
 #else
 #define DISPLAYED_LINES_MAX DISPLAYED_LINES_BASE
 #endif
@@ -209,6 +217,154 @@ static void emcomLastHeardRow(int16_t y, const char *text, LinkItem_t *item, uin
 }
 #endif
 
+#if defined(EMCOM_UI_MONO)
+// Fork: 128 x 64 row (mockup last_heard): callsign, TG / PRIVATE, age on the right; the selected row
+// inverse. Details (SK2 held): the name and the DMR ID.
+static void monoLastHeardRow(int16_t y, const char *text, LinkItem_t *item, uint32_t now, bool displayDetails, bool selected)
+{
+	char buf[SCREEN_LINE_BUFFER_SIZE + 8];
+	char right[16];
+	uint32_t mins = (((now - item->time) / 1000U) / 60U);
+	int16_t rightX;
+	int16_t maxChars;
+
+	if (selected)
+	{
+		displayFillRect(0, y, DISPLAY_SIZE_X, 9, false);
+	}
+
+	if (displayDetails)
+	{
+		const char *rest = text;
+
+		while (*rest && (*rest != ' '))
+		{
+			rest++;
+		}
+		while (*rest == ' ')
+		{
+			rest++;
+		}
+		snprintf(right, sizeof(right), "%u", (unsigned)(item->id & 0xFFFFFF));
+		rightX = (int16_t)(DISPLAY_SIZE_X - 2 - (strlen(right) * 6));
+		displayPrintCore(rightX, (y + 1), right, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
+
+		if (*rest)
+		{
+			snprintf(buf, sizeof(buf), "%s", rest);
+		}
+		else
+		{
+			getCallsignOnly(buf, text);
+		}
+		maxChars = (int16_t)((rightX - 4 - 1) / 6);
+		if ((int16_t)strlen(buf) > maxChars)
+		{
+			buf[maxChars] = 0;
+		}
+		displayPrintCore(1, (y + 1), chomp(buf), FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
+		return;
+	}
+
+	if (mins < 60U)
+	{
+		snprintf(right, sizeof(right), "%um", (unsigned)mins);
+	}
+	else if (mins < (24U * 60U))
+	{
+		snprintf(right, sizeof(right), "%uh", (unsigned)(mins / 60U));
+	}
+	else
+	{
+		snprintf(right, sizeof(right), "%ud", (unsigned)MIN((mins / (24U * 60U)), 99U));
+	}
+	rightX = (int16_t)(DISPLAY_SIZE_X - 2 - (strlen(right) * 6));
+	displayPrintCore(rightX, (y + 1), right, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
+
+	if ((item->talkGroupOrPcId >> 24) == PC_CALL_FLAG)
+	{
+		snprintf(buf, sizeof(buf), "PRIVATE");
+	}
+	else
+	{
+		snprintf(buf, sizeof(buf), "TG%u", (unsigned)(item->talkGroupOrPcId & 0xFFFFFF));
+	}
+	maxChars = (int16_t)((rightX - 3 - MONO_TG_X) / 6);
+	if ((int16_t)strlen(buf) > maxChars)
+	{
+		buf[maxChars] = 0;
+	}
+	displayPrintCore(MONO_TG_X, (y + 1), buf, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
+
+	getCallsignOnly(buf, text);
+	buf[8] = 0; // up to x 49, the TG column starts at 52
+	displayPrintCore(1, (y + 1), chomp(buf), FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
+}
+
+static void monoLastHeardList(bool displayDetails, uint32_t now)
+{
+	LinkItem_t *item = LinkHead;
+	int numDisplayed = 0;
+	char counter[12];
+
+	displayClearBuf(); // the classic rows were drawn for their voice prompts only
+
+	counter[0] = 0;
+	if (uiDataGlobal.lastHeardCount > 0)
+	{
+		snprintf(counter, sizeof(counter), "%d/%d", (menuDataGlobal.currentItemIndex + 1), uiDataGlobal.lastHeardCount);
+	}
+	emcomUiTitle(currentLanguage->last_heard, (counter[0] ? counter : NULL));
+
+	if (uiDataGlobal.lastHeardCount == 0)
+	{
+		displayPrintCentered(18, "Nothing heard yet", FONT_SIZE_1);
+		displayPrintCentered(32, "DMR stations heard", FONT_SIZE_1);
+		displayPrintCentered(41, "on air appear here", FONT_SIZE_1);
+	}
+
+	for (int i = 0; (i < firstDisplayed) && (item != NULL); i++)
+	{
+		item = item->next;
+	}
+
+	while ((uiDataGlobal.lastHeardCount > 0) && (item != NULL) && (item->id != 0) && (numDisplayed < MONO_LINES))
+	{
+		bool displayTA = false;
+
+		switch (nonVolatileSettings.contactDisplayPriority)
+		{
+			case CONTACT_DISPLAY_PRIO_CC_DB_TA:
+			case CONTACT_DISPLAY_PRIO_DB_CC_TA:
+				displayTA = ((strncmp(item->contact, "ID:", 3) == 0) && (item->talkerAlias[0] != 0x00));
+				break;
+			case CONTACT_DISPLAY_PRIO_TA_CC_DB:
+			case CONTACT_DISPLAY_PRIO_TA_DB_CC:
+				displayTA = (item->talkerAlias[0] != 0x00);
+				break;
+		}
+
+		monoLastHeardRow(MONO_ROW_Y(numDisplayed), (displayTA ? item->talkerAlias : item->contact), item, now, displayDetails,
+				(menuDataGlobal.currentItemIndex == (firstDisplayed + numDisplayed)));
+		numDisplayed++;
+		item = item->next;
+	}
+
+	if (confirmClear)
+	{
+		emcomUiConfirmBar("CLEAR?");
+	}
+	else
+	{
+#if defined(HAS_NET_CONTROL)
+		emcomUiKeyBar((uiDataGlobal.lastHeardCount > 0) ? "GRN CALL *QSO RED EXIT" : "RED EXIT");
+#else
+		emcomUiKeyBar((uiDataGlobal.lastHeardCount > 0) ? "GRN CALL  RED EXIT" : "RED EXIT");
+#endif
+	}
+}
+#endif
+
 void menuLastHeardUpdateScreen(bool showTitleOrHeader, bool displayDetails, bool isFirstRun)
 {
 	int numDisplayed = 0;
@@ -236,13 +392,8 @@ void menuLastHeardUpdateScreen(bool showTitleOrHeader, bool displayDetails, bool
 	displayThemeApply(THEME_ITEM_FG_CHANNEL_CONTACT_INFO, THEME_ITEM_BG);
 
 #if defined(EMCOM_UI_MONO)
-	// Fork: say why the list is empty
-	if (uiDataGlobal.lastHeardCount == 0)
-	{
-		displayPrintCentered(22, "Nothing heard yet", FONT_SIZE_1);
-		displayPrintCentered(34, "DMR stations heard", FONT_SIZE_1);
-		displayPrintCentered(43, "on air appear here", FONT_SIZE_1);
-	}
+	// Fork: the classic rows are drawn at one place, for their voice prompts, and the 128 x 64 list over them
+	bool monoList = (showTitleOrHeader && monoListActive());
 #endif
 
 	// skip over the first menuDataGlobal.currentItemIndex in the listing
@@ -302,13 +453,18 @@ void menuLastHeardUpdateScreen(bool showTitleOrHeader, bool displayDetails, bool
 				displayOverrideScreenBuffer(uiNotificationScratchBuffer()); // classic row: voice prompts only
 			}
 #endif
+#if defined(EMCOM_UI_MONO)
+			uint8_t rowY = (monoList ? 16 : (16 + (numDisplayed * MENU_ENTRY_HEIGHT) + LH_ENTRY_V_OFFSET));
+#else
+			uint8_t rowY = (16 + (numDisplayed * MENU_ENTRY_HEIGHT) + LH_ENTRY_V_OFFSET);
+#endif
 			if (displayTA)
 			{
-				displayTalkerAlias(16 + (numDisplayed * MENU_ENTRY_HEIGHT) + LH_ENTRY_V_OFFSET, item->talkerAlias, item->time, now, item->talkGroupOrPcId, 32, displayDetails, invertColour, isFirstRun, item);
+				displayTalkerAlias(rowY, item->talkerAlias, item->time, now, item->talkGroupOrPcId, 32, displayDetails, invertColour, isFirstRun, item);
 			}
 			else
 			{
-				displayTalkerAlias(16 + (numDisplayed * MENU_ENTRY_HEIGHT) + LH_ENTRY_V_OFFSET, item->contact, item->time, now, item->talkGroupOrPcId, MAX_DMR_ID_CONTACT_TEXT_LENGTH, displayDetails, invertColour, isFirstRun, item);
+				displayTalkerAlias(rowY, item->contact, item->time, now, item->talkGroupOrPcId, MAX_DMR_ID_CONTACT_TEXT_LENGTH, displayDetails, invertColour, isFirstRun, item);
 			}
 #if defined(HAS_EMCOM_COLOUR_UI)
 			if (emcomRow)
@@ -340,6 +496,13 @@ void menuLastHeardUpdateScreen(bool showTitleOrHeader, bool displayDetails, bool
 	}
 #endif
 
+#if defined(EMCOM_UI_MONO)
+	if (monoList)
+	{
+		monoLastHeardList(displayDetails, now);
+	}
+	else
+#endif
 	if (confirmClear && showTitleOrHeader)
 	{
 		// Fork: clear confirmation over the bottom of the list
