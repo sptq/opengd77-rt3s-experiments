@@ -71,10 +71,15 @@ static bool waypointEditActive = false;
 static uint8_t waypointEditFieldIndex = 0; // 0: latitude, 1: longitude
 static char waypointEditFields[2][WAYPOINT_EDIT_FIELD_LEN + 1];
 #elif defined(PLATFORM_MD9600)
-// Fork: the waypoint store only (Position screen: set / distance), no waypoint page yet
+// Fork: the waypoint store (Position screen: set / distance) and the keypad entry used by the
+// saved waypoints screen (menuWaypoints.c, which also has the navigation view), no waypoint page
 static double waypointLat = 0.0;
 static double waypointLon = 0.0;
 static bool waypointIsSet = false;
+#define WAYPOINT_EDIT_FIELD_LEN 11
+static bool waypointEditActive = false;
+static uint8_t waypointEditFieldIndex = 0; // 0: latitude, 1: longitude
+static char waypointEditFields[2][WAYPOINT_EDIT_FIELD_LEN + 1];
 
 bool gpsWaypointGet(double *lat, double *lon)
 {
@@ -3198,7 +3203,9 @@ void gpsShowWaypointPage(void)
 	menuDataGlobal.currentItemIndex = PAGE_WAYPOINT;
 	updateScreen(false, true);
 }
+#endif
 
+#if defined(GPS_WAYPOINT_PAGE) || defined(PLATFORM_MD9600)
 #define WAYPOINT_EDIT_Y(n)   (MENU_HEADER_HEIGHT + 6 + ((n) * 22))
 
 void gpsWaypointEditStart(bool prefill)
@@ -3230,6 +3237,25 @@ void gpsWaypointEditStop(void)
 void gpsWaypointEditDraw(void)
 {
 	char buffer[SCREEN_LINE_BUFFER_SIZE];
+
+#if defined(EMCOM_UI_MONO)
+	// 128 x 64: the two fields in 8x16 under the title bar, the active one dark, the keys below
+	for (int i = 0; i < 2; i++)
+	{
+		bool active = (i == waypointEditFieldIndex);
+		int16_t y = (int16_t)(11 + (i * 18));
+
+		snprintf(buffer, SCREEN_LINE_BUFFER_SIZE, "%s%s%s", ((i == 0) ? "Lat " : "Lon "), waypointEditFields[i], (active ? "_" : ""));
+		if (active)
+		{
+			displayFillRect(0, (y - 1), DISPLAY_SIZE_X, (FONT_SIZE_3_HEIGHT + 2), false);
+		}
+		displayPrintCore(1, y, buffer, FONT_SIZE_3, TEXT_ALIGN_LEFT, active);
+	}
+	displayPrintCore(0, 47, "# .  * -(S/W)  A del", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	emcomUiKeyBar("UP/DN field GRN set");
+	return;
+#endif
 
 	for (int i = 0; i < 2; i++)
 	{

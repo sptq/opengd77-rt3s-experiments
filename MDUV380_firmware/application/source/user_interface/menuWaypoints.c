@@ -11,6 +11,11 @@
  *   '0'        delete the selected one (GREEN confirms)
  *   RED        back
  *
+ * MD-9600 (128 x 64): the list in five rows, and GREEN opens a navigation view in this screen
+ * (mockup waypoint_nav: distance in 8x16, bearing, heading, ETA, a compass with the arrow to the
+ * waypoint, heading up when moving) where UP / DOWN or 1..8 pick another waypoint; RIGHT is 'B'
+ * on the microphone.
+ *
  * Use of this source code or binary releases for commercial purposes is
  * strictly forbidden (see license.txt).
  */
@@ -30,7 +35,7 @@
 #include "interfaces/gps.h"
 #endif
 
-#if defined(HAS_FIELD_TOOLS) && defined(HAS_GPS) && defined(HAS_EMCOM_UI) && !defined(PLATFORM_MD9600) // MD-9600: needs the GPS waypoint page
+#if defined(HAS_FIELD_TOOLS) && defined(HAS_GPS) && defined(HAS_EMCOM_UI)
 
 #define REFRESH_MS   1000U
 #define ROW_H        11
@@ -46,7 +51,8 @@ typedef enum
 	WP_MODE_LIST = 0,
 	WP_MODE_CONFIRM_DELETE,
 	WP_MODE_RENAME,
-	WP_MODE_KEYPAD
+	WP_MODE_KEYPAD,
+	WP_MODE_NAV      // 128 x 64: navigation view (GPS waypoint page on the RT3S)
 } wpMode_t;
 
 typedef struct
@@ -58,6 +64,8 @@ typedef struct
 
 _Static_assert(sizeof(wpUi_t) <= FIELD_SCRATCH_SIZE, "waypoint screen state too big");
 #define ui (*(wpUi_t *)fieldToolsScratch) // CCM scratch, set up on entry
+
+static void updateScreen(void);
 
 static bool haveFix(double *lat, double *lon)
 {
@@ -185,6 +193,272 @@ static void keyText(char *buf, size_t size, bool selUsed)
 	}
 }
 
+
+#if defined(EMCOM_UI_MONO)
+// --- 128 x 64 (MD-9600) ------------------------------------------------------------------------
+#define MONO_ROWS      5
+#define MONO_ROW_H     9
+#define NAV_CX         104
+#define NAV_CY         33
+#define NAV_R          21
+
+// GPS speed (km/h) and course, when moving faster than a walk
+static bool monoMoving(double *courseDeg, int *kmh)
+{
+	*kmh = (int)(((uint32_t)gpsData.SpeedInHundredthKn * 1852U) / 100000U);
+	*courseDeg = (gpsData.CourseInHundredthDeg / 100.0);
+	return (*kmh >= 3);
+}
+
+static void monoList(bool fix, double lat, double lon)
+{
+	char buf[SCREEN_LINE_BUFFER_SIZE + 8];
+	char right[16];
+	fieldWaypoint_t wp;
+	int sel = selected();
+	int top = CLAMP((sel - (MONO_ROWS / 2)), 0, (FIELD_WAYPOINT_SLOTS - MONO_ROWS));
+	bool selUsed = fieldWaypointGet(sel, &wp);
+
+	snprintf(buf, sizeof(buf), "%d/%d", (sel + 1), FIELD_WAYPOINT_SLOTS);
+	emcomUiTitle("Waypoints", (fix ? buf : "NO FIX"));
+
+	for (int r = 0; r < MONO_ROWS; r++)
+	{
+		int i = (top + r);
+		int16_t y = (int16_t)(10 + (r * MONO_ROW_H));
+		bool s = (i == sel);
+		char name[FIELD_WAYPOINT_NAME_LEN + 1];
+
+		if (s)
+		{
+			displayFillRect(0, y, DISPLAY_SIZE_X, MONO_ROW_H, false);
+		}
+		right[0] = 0;
+		if (fieldWaypointGet(i, &wp) == false)
+		{
+			snprintf(buf, sizeof(buf), "%d -- empty", (i + 1));
+		}
+		else
+		{
+			fieldWaypointName(&wp, name);
+			// '>' marks the navigation target
+			snprintf(buf, sizeof(buf), "%c %s", (isTarget(&wp) ? '>' : (char)('1' + i)), name);
+			if (fix)
+			{
+				double wLat = (wp.lat / 1e6), wLon = (wp.lon / 1e6);
+				int meters = (int)distanceBetweenTwoCoords(lat, lon, wLat, wLon, false);
+				char dist[12];
+
+				formatDistance(meters, dist, sizeof(dist));
+				if (meters >= 5)
+				{
+					snprintf(right, sizeof(right), "%s %-3s", dist, fieldNavCompass(courseTo(lat, lon, wLat, wLon)));
+				}
+				else
+				{
+					snprintf(right, sizeof(right), "HERE");
+				}
+			}
+			else
+			{
+				snprintf(right, sizeof(right), "--");
+			}
+		}
+		displayPrintCore(1, (y + 1), buf, ((right[0] && (s == false)) ? FONT_SIZE_1_BOLD : FONT_SIZE_1), TEXT_ALIGN_LEFT, s);
+		if (right[0])
+		{
+			displayPrintCore((int16_t)(DISPLAY_SIZE_X - 1 - (strlen(right) * 6)), (y + 1), right, FONT_SIZE_1, TEXT_ALIGN_LEFT, s);
+		}
+	}
+
+	if (ui.mode == WP_MODE_CONFIRM_DELETE)
+	{
+		snprintf(buf, sizeof(buf), "DEL %d?", (sel + 1));
+		emcomUiConfirmBar(buf);
+	}
+	else
+	{
+		emcomUiKeyBar(selUsed ? "GRN go  B name  0 del" : "* save here # lat/lon");
+	}
+}
+
+// Point on the compass ring at 'deg' (screen up = 0), 'r' from the centre
+static void navPoint(double deg, double r, int16_t *x, int16_t *y)
+{
+	*x = (int16_t)lround(NAV_CX + (sin(deg * DEG_TO_RAD) * r));
+	*y = (int16_t)lround(NAV_CY - (cos(deg * DEG_TO_RAD) * r));
+}
+
+// Navigation view (mockup waypoint_nav)
+static void monoNav(bool fix, double lat, double lon)
+{
+	char buf[SCREEN_LINE_BUFFER_SIZE + 8];
+	char name[FIELD_WAYPOINT_NAME_LEN + 1];
+	fieldWaypoint_t wp;
+	double course = 0.0;
+	int kmh = 0;
+
+	if (fieldWaypointGet(selected(), &wp) == false)
+	{
+		ui.mode = WP_MODE_LIST;
+		monoList(fix, lat, lon);
+		return;
+	}
+	fieldWaypointName(&wp, name);
+	snprintf(buf, sizeof(buf), "WPT %d/%d", (selected() + 1), FIELD_WAYPOINT_SLOTS);
+	emcomUiTitle(buf, name);
+
+	// compass ring, north mark
+	bool moving = (fix && monoMoving(&course, &kmh));
+	double up = (moving ? course : 0.0); // heading up when moving, else north up
+	int16_t x, y, tx, ty;
+
+	displayDrawCircle(NAV_CX, NAV_CY, NAV_R, true);
+	navPoint(-up, (NAV_R - 6), &x, &y);
+	displayPrintCore((x - 2), (y - 3), "N", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+
+	if (fix == false)
+	{
+		displayPrintCore(0, 12, "--", FONT_SIZE_3, TEXT_ALIGN_LEFT, false);
+		displayPrintCore(0, 30, "NO GPS FIX", FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
+		emcomUiKeyBar("UP/DN 1-8  RED back");
+		return;
+	}
+
+	double wLat = (wp.lat / 1e6), wLon = (wp.lon / 1e6);
+	int meters = (int)distanceBetweenTwoCoords(lat, lon, wLat, wLon, false);
+	double bearing = courseTo(lat, lon, wLat, wLon);
+	char unit[4];
+	int16_t w;
+
+	// distance: number in 8x16, unit small after it
+	if (meters < 1000)
+	{
+		snprintf(buf, sizeof(buf), "%d", meters);
+		snprintf(unit, sizeof(unit), "m");
+	}
+	else if (meters < 100000)
+	{
+		snprintf(buf, sizeof(buf), "%d.%d", (meters / 1000), ((meters % 1000) / 100));
+		snprintf(unit, sizeof(unit), "km");
+	}
+	else
+	{
+		snprintf(buf, sizeof(buf), "%d", (meters / 1000));
+		snprintf(unit, sizeof(unit), "km");
+	}
+	w = (int16_t)(strlen(buf) * 8);
+	displayPrintCore(0, 11, buf, FONT_SIZE_3, TEXT_ALIGN_LEFT, false);
+	displayPrintCore((w + 2), 19, unit, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+
+	snprintf(buf, sizeof(buf), "BRG %03d %s", ((int)lround(bearing) % 360), fieldNavCompass(bearing));
+	displayPrintCore(0, 29, buf, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
+	if (moving)
+	{
+		snprintf(buf, sizeof(buf), "HDG %03d", ((int)lround(course) % 360));
+		displayPrintCore(0, 38, buf, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+		uint32_t etaMin = (uint32_t)(((meters * 60U) / 1000U) / (uint32_t)kmh);
+		if (etaMin < 60U)
+		{
+			snprintf(buf, sizeof(buf), "ETA %um @%d", (unsigned)etaMin, kmh);
+		}
+		else
+		{
+			snprintf(buf, sizeof(buf), "ETA %uh%02u @%d", (unsigned)(etaMin / 60U), (unsigned)(etaMin % 60U), kmh);
+		}
+		displayPrintCore(0, 47, buf, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
+	else
+	{
+		displayPrintCore(0, 38, "North up", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
+
+	// arrow to the waypoint (a dot when there)
+	if (meters >= 5)
+	{
+		double a = (bearing - up);
+
+		navPoint(a, (NAV_R - 3), &tx, &ty);
+		navPoint((a + 180.0), 6.0, &x, &y);
+		displayDrawLine(x, y, tx, ty, true);
+		navPoint((a + 160.0), 7.0, &x, &y);
+		displayDrawLine(tx, ty, (int16_t)(tx + (x - NAV_CX)), (int16_t)(ty + (y - NAV_CY)), true);
+		navPoint((a - 160.0), 7.0, &x, &y);
+		displayDrawLine(tx, ty, (int16_t)(tx + (x - NAV_CX)), (int16_t)(ty + (y - NAV_CY)), true);
+	}
+	else
+	{
+		displayFillCircle(NAV_CX, NAV_CY, 3, true);
+		displayPrintCore(0, 47, "HERE", FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
+	}
+	emcomUiKeyBar("UP/DN 1-8  RED back");
+}
+
+// Next / previous saved waypoint from the selected one ('dir' +-1); false: none
+static bool monoNavStep(int dir)
+{
+	fieldWaypoint_t wp;
+
+	for (int n = 1; n < FIELD_WAYPOINT_SLOTS; n++)
+	{
+		int i = ((selected() + (dir * n) + FIELD_WAYPOINT_SLOTS) % FIELD_WAYPOINT_SLOTS);
+
+		if (fieldWaypointGet(i, &wp))
+		{
+			menuDataGlobal.currentItemIndex = i;
+			return true;
+		}
+	}
+	return false;
+}
+
+// The selected waypoint becomes the GPS waypoint (APRS radar, position screen)
+static void monoNavTarget(void)
+{
+	fieldWaypoint_t wp;
+
+	if (fieldWaypointGet(selected(), &wp))
+	{
+		gpsWaypointSet((wp.lat / 1e6), (wp.lon / 1e6));
+	}
+}
+
+static void handleNav(uiEvent_t *ev)
+{
+	if (KEYCHECK_SHORTUP(ev->keys, KEY_RED))
+	{
+		ui.mode = WP_MODE_LIST;
+	}
+	else if (KEYCHECK_PRESS(ev->keys, KEY_DOWN) || KEYCHECK_PRESS(ev->keys, KEY_UP))
+	{
+		if (monoNavStep(KEYCHECK_PRESS(ev->keys, KEY_DOWN) ? 1 : -1))
+		{
+			monoNavTarget();
+		}
+	}
+	else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && (ev->keys.key >= '1') && (ev->keys.key <= ('0' + FIELD_WAYPOINT_SLOTS)))
+	{
+		fieldWaypoint_t wp;
+		int i = (ev->keys.key - '1');
+
+		if (fieldWaypointGet(i, &wp))
+		{
+			menuDataGlobal.currentItemIndex = i;
+			monoNavTarget();
+		}
+		else
+		{
+			soundSetMelody(MELODY_ERROR_BEEP);
+		}
+	}
+	else
+	{
+		return;
+	}
+	updateScreen();
+}
+#endif // EMCOM_UI_MONO
+
 static void updateScreen(void)
 {
 	char buf[SCREEN_LINE_BUFFER_SIZE + 8];
@@ -205,6 +479,27 @@ static void updateScreen(void)
 		displayRender();
 		return;
 	}
+
+#if defined(EMCOM_UI_MONO)
+	if (ui.mode == WP_MODE_KEYPAD)
+	{
+		emcomUiTitle("New waypoint", NULL);
+		gpsWaypointEditDraw();
+	}
+	else if (ui.mode == WP_MODE_NAV)
+	{
+		monoNav(fix, lat, lon);
+	}
+	else
+	{
+		monoList(fix, lat, lon);
+	}
+	displayRender();
+	UNUSED_PARAMETER(emcom);
+	UNUSED_PARAMETER(selUsed);
+	UNUSED_PARAMETER(used);
+	return;
+#endif
 
 	if (ui.mode == WP_MODE_KEYPAD)
 	{
@@ -394,9 +689,15 @@ static void handleList(uiEvent_t *ev)
 			fieldWaypointName(&wp, name);
 			snprintf(buf, sizeof(buf), "Target %s", name);
 			soundSetMelody(MELODY_ACK_BEEP);
+#if defined(EMCOM_UI_MONO)
+			UNUSED_PARAMETER(buf);
+			ui.mode = WP_MODE_NAV; // the navigation view of this screen
+			updateScreen();
+#else
 			uiNotificationShowKind(UI_ALERT_INFO, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1500U, buf, false);
 			menuSystemPopPreviousMenu();
 			gpsShowWaypointPage();
+#endif
 		}
 		else
 		{
@@ -492,6 +793,11 @@ menuStatus_t menuWaypoints(uiEvent_t *ev, bool isFirstRun)
 				case WP_MODE_RENAME:
 					handleRename(ev);
 					break;
+#if defined(EMCOM_UI_MONO)
+				case WP_MODE_NAV:
+					handleNav(ev);
+					break;
+#endif
 				default:
 					handleList(ev);
 					break;
@@ -501,7 +807,11 @@ menuStatus_t menuWaypoints(uiEvent_t *ev, bool isFirstRun)
 	}
 
 	// distances follow the GPS fix
+#if defined(EMCOM_UI_MONO)
+	if (((ui.mode <= WP_MODE_CONFIRM_DELETE) || (ui.mode == WP_MODE_NAV)) && ((ticksGetMillis() - ui.lastDraw) >= REFRESH_MS))
+#else
 	if ((ui.mode <= WP_MODE_CONFIRM_DELETE) && ((ticksGetMillis() - ui.lastDraw) >= REFRESH_MS))
+#endif
 	{
 		updateScreen();
 	}

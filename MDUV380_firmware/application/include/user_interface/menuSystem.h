@@ -343,12 +343,9 @@ enum MENU_SCREENS
 #endif
 	MENU_RESET_CUSTOM_DATA,// Format the OpenGD77 custom-data flash region (themes/boot image/beep/TLE)
 	MENU_QUICKKEYS,// View / edit the SK2 + digit quickkey slots
-#if defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701) // = I2S_APRS_RX (interfaces/i2s.h)
+#if defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD9600) // = I2S_APRS_RX (interfaces/i2s.h)
 #define HAS_SSTV_MENU
 #define HAS_APRS_RX_MENU
-#define HAS_FIELD_TOOLS_MENU
-#define HAS_DMR_SMS_MENU
-#elif defined(PLATFORM_MD9600) // no FM audio capture: the field tools and DMR SMS
 #define HAS_FIELD_TOOLS_MENU
 #define HAS_DMR_SMS_MENU
 #endif
@@ -575,7 +572,7 @@ menuStatus_t menuSatelliteScreen(uiEvent_t *ev, bool isFirstRun);
 menuStatus_t menuGPS(uiEvent_t *event, bool isFirstRun);
 bool gpsWaypointGet(double *lat, double *lon); // Fork: GPS waypoint page target
 void gpsWaypointSet(double lat, double lon);
-#if defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701)
+#if defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD9600)
 // Fork: keypad lat / lon entry (GPS waypoint page '#', saved waypoints '#'), one screen at a time
 typedef enum
 {
@@ -589,7 +586,9 @@ bool gpsWaypointEditIsActive(void);
 void gpsWaypointEditStop(void);
 gpsWaypointEdit_t gpsWaypointEditHandleEvent(uiEvent_t *ev, double *lat, double *lon);
 void gpsWaypointEditDraw(void);          // the body below the title bar (no render)
+#if !defined(PLATFORM_MD9600)
 void gpsShowWaypointPage(void);          // the GPS screen on the waypoint page (pushed when needed)
+#endif
 #endif
 #endif
 menuStatus_t menuCalibration(uiEvent_t *ev, bool isFirstRun);

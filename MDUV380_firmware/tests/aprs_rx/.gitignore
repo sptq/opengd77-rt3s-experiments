@@ -6,3 +6,4 @@ test_dmr_rx_agc
 test_stqc
 test_dmr_sms
 test_emcom_distance
+test_adc_audio

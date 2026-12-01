@@ -128,14 +128,14 @@ static void frameReceived(const uint8_t *frame, uint16_t len)
 	queueHead = next;
 }
 
-// IRQ context (I2S DMA half / full transfer), 'frames' stereo frames, left channel used.
-void aprsRxProcessI2SBuffer(const int16_t *interleaved, uint32_t frames)
+// IRQ context (capture DMA half / full transfer): 'frames' 8 kHz samples, 'stride' apart
+void aprsRxProcessAudio(const int16_t *samples, uint32_t frames, uint32_t stride)
 {
 	uint16_t peak = peakLevel;
 
 	for (uint32_t i = 0; i < frames; i++)
 	{
-		int16_t v = interleaved[i * 2U];
+		int16_t v = samples[i * stride];
 		uint16_t a = (uint16_t)((v < 0) ? -(int32_t)v : v);
 		if (a > peak)
 		{
@@ -146,14 +146,20 @@ void aprsRxProcessI2SBuffer(const int16_t *interleaved, uint32_t frames)
 
 	if (sstvOn)
 	{
-		sstvRxProcess(interleaved, frames, 2U);
+		sstvRxProcess(samples, frames, stride);
 		return;
 	}
 
-	aprsRxDecoderProcess(interleaved, frames, 2U);
-	dtmfRxProcess(interleaved, frames, 2U);
-	cwRxProcess(interleaved, frames, 2U);
-	stqcRxProcess(interleaved, frames, 2U);
+	aprsRxDecoderProcess(samples, frames, stride);
+	dtmfRxProcess(samples, frames, stride);
+	cwRxProcess(samples, frames, stride);
+	stqcRxProcess(samples, frames, stride);
+}
+
+// IRQ context (I2S DMA half / full transfer), 'frames' stereo frames, left channel used.
+void aprsRxProcessI2SBuffer(const int16_t *interleaved, uint32_t frames)
+{
+	aprsRxProcessAudio(interleaved, frames, 2U);
 }
 
 void aprsRxSetSstv(bool on, sstvRxPixelCallback_t pixelCallback)

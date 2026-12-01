@@ -175,24 +175,18 @@ SECTIONS
 
   } >RAM AT> FLASH
   
-/* VK3KYY  _siccmram = LOADADDR(.ccmram); */
- /* CCM-RAM section
-  *
-  * IMPORTANT NOTE!
-  * If initialized variables will be placed in this section,
-  * the startup code needs to be modified to copy the init-values.
-  */
-/* VK3KYY  .ccmram : */
-/* VK3KYY  { */
-/* VK3KYY    . = ALIGN(4); */
-/* VK3KYY    _sccmram = .; */       /* create a global symbol at ccmram start */
-/* VK3KYY    *(.ccmram) */
-/* VK3KYY    *(.ccmram*) */
-/* VK3KYY */
-/* VK3KYY    . = ALIGN(4); */
-/* VK3KYY    _eccmram = .; */       /* create a global symbol at ccmram end */
-/* VK3KYY  } >CCMRAM AT> FLASH */
-/* VK3KYY */
+  /* Fork: CCM RAM for the big buffers that only the CPU touches (APRS RX / SSTV, field tools, see
+     APRS_RX_CCMRAM). Not initialised by the startup code: the users clear them. The DMA cannot
+     reach this memory. */
+  .ccmram (NOLOAD) :
+  {
+    . = ALIGN(4);
+    _sccmram = .;
+    *(.ccmram)
+    *(.ccmram*)
+    . = ALIGN(4);
+    _eccmram = .;
+  } >CCMRAM
 
   /* Uninitialized data section into "RAM" Ram type memory */
   . = ALIGN(4);

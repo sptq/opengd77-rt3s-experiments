@@ -128,7 +128,11 @@ void I2STerminateTransfers(void);
 void I2SStartDMA(uint16_t *txbuff, uint16_t *rxbuff, size_t bufferLen);
 
 #if defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701)
-// Fork: FM RX audio capture for the APRS decoder (see i2s.c, functions/aprsRx.c)
+#define I2S_APRS_RX_HRC6000 // the capture uses the HR-C6000 I2S (i2s.c)
+#endif
+#if defined(I2S_APRS_RX_HRC6000) || defined(PLATFORM_MD9600)
+// Fork: FM RX audio capture for the APRS decoder (see i2s.c, functions/aprsRx.c); on the MD-9600
+// the FM audio bypasses the HR-C6000 and is sampled by ADC2 (interfaces/adcAudioRx.c), same API
 #define I2S_APRS_RX
 typedef enum
 {
@@ -142,6 +146,10 @@ i2sAprsRxStatus_t i2sAprsRxStart(void);
 void i2sAprsRxStop(void);
 bool i2sAprsRxIsActive(void);
 void aprsRxProcessI2SBuffer(const int16_t *interleaved, uint32_t frames); // in functions/aprsRx.c, DMA IRQ context
+void aprsRxProcessAudio(const int16_t *samples, uint32_t frames, uint32_t stride); // 8 kHz samples, 'stride' apart
+#if defined(PLATFORM_MD9600)
+uint8_t adcAudioRxLoadPercent(void); // CPU time spent in the decoders (interfaces/adcAudioRx.c)
+#endif
 #endif
 
 #endif /* _OPENGD77_I2S_H_ */
