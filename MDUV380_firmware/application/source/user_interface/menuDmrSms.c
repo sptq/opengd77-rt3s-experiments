@@ -851,7 +851,7 @@ static void drawList(void)
 		displayPrintCentered(34, "Private and group SMS", FONT_SIZE_1);
 		displayPrintCentered(43, "to your ID show here", FONT_SIZE_1);
 #if defined(HAS_DMR_SMS_TX)
-		emcomUiKeyBar("# NEW  RED EXIT");
+		emcomUiKeyBar("1 NEW  RED EXIT");
 #else
 		emcomUiKeyBar("RED EXIT");
 #endif
@@ -903,7 +903,7 @@ static void drawList(void)
 	else
 	{
 #if defined(HAS_DMR_SMS_TX)
-		emcomUiKeyBar("GRN READ # NEW 0 DEL");
+		emcomUiKeyBar("GRN READ 1 NEW 0 DEL");
 #else
 		emcomUiKeyBar("GRN READ 0 DEL RED EXIT");
 #endif
