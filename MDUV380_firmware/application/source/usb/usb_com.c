@@ -1377,6 +1377,7 @@ void usbRemoteKeyApply(keyboardCode_t *keys, int *keyEvent)
 
 #if defined(PLATFORM_MD9600)
 // --- Fork: ADC2 capture for the FM audio path tests ------------------------------------------------
+#include "interfaces/i2s.h"
 extern ADC_HandleTypeDef hadc2;
 
 void usbAdcCapture(uint8_t channel, uint32_t rate)
@@ -1391,6 +1392,8 @@ void usbAdcCapture(uint8_t channel, uint32_t rate)
 		rate = 9600U;
 	}
 	period = (SystemCoreClock / rate);
+
+	i2sAprsRxStop(); // the APRS RX capture owns ADC2 while it runs (aprsRxTick() restarts it)
 
 	conf.Channel = (channel & 0x1FU);
 	conf.Rank = 1;

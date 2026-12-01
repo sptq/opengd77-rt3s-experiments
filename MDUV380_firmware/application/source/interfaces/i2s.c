@@ -37,7 +37,7 @@ volatile bool stopOnNextI2SDMAInterrupt = false;
 uint16_t i2s_Tx_Buffer[NUM_I2S_BUFFERS][2][WAV_BUFFER_SIZE];
 uint16_t i2s_Rx_Buffer[NUM_I2S_BUFFERS][2][WAV_BUFFER_SIZE];
 
-#if defined(I2S_APRS_RX)
+#if defined(I2S_APRS_RX_HRC6000)
 // Fork: continuous capture of the HR-C6000 FM RX audio for the APRS decoder.
 // It only owns the I2S while nothing else uses it (no TX, no beep / voice
 // prompt / DMR audio); anything that starts a sound transfer stops it first,
@@ -55,7 +55,7 @@ static void clearI2SBuffersAndFlags(void)
 	 HAL_I2S_DMAStop(&hi2s3);
 	 __HAL_I2SEXT_FLUSH_RX_DR(&hi2s3);
 	g_TX_SAI_in_use = false;
-#if defined(I2S_APRS_RX)
+#if defined(I2S_APRS_RX_HRC6000)
 	i2sAprsRxActive = false;
 #endif
 	soundInit();
@@ -73,7 +73,7 @@ void HAL_I2SEx_TxRxHalfCpltCallback(I2S_HandleTypeDef *hi2s)
 		{
 			soundReceiveRefillData(0);
 		}
-#if defined(I2S_APRS_RX)
+#if defined(I2S_APRS_RX_HRC6000)
 		else if (i2sAprsRxActive)
 		{
 			aprsRxProcessI2SBuffer((const int16_t *)i2s_Rx_Buffer[0], (2 * WAV_BUFFER_SIZE) / 2);
@@ -98,7 +98,7 @@ void HAL_I2SEx_TxRxCpltCallback(I2S_HandleTypeDef *hi2s)
 		{
 			soundReceiveRefillData(1);
 		}
-#if defined(I2S_APRS_RX)
+#if defined(I2S_APRS_RX_HRC6000)
 		else if (i2sAprsRxActive)
 		{
 			aprsRxProcessI2SBuffer((const int16_t *)i2s_Rx_Buffer[1], (2 * WAV_BUFFER_SIZE) / 2);
@@ -113,7 +113,7 @@ void HAL_I2SEx_TxRxCpltCallback(I2S_HandleTypeDef *hi2s)
 
 void I2SStartDMA(uint16_t *txbuff, uint16_t *rxbuff, size_t bufferLen)
 {
-#if defined(I2S_APRS_RX)
+#if defined(I2S_APRS_RX_HRC6000)
 	i2sAprsRxStop(); // sound / DMR audio takes the I2S over
 #endif
 	// Need to wait for WS line has just toggled from logic low to high
@@ -139,7 +139,7 @@ void init_I2S(void)
 
 }
 
-#if defined(I2S_APRS_RX)
+#if defined(I2S_APRS_RX_HRC6000)
 // Wait for a WS level, with a bounded number of polls (WS is driven by the
 // HR-C6000; when it does not clock I2S, I2SStartDMA() would hang).
 static bool i2sAprsRxWaitWS(GPIO_PinState level)

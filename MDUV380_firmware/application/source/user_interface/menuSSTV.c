@@ -32,7 +32,7 @@
 #include "functions/settings.h"
 #include "user_interface/uiEmcom.h"
 
-#if defined(HAS_SSTV_MENU) && defined(I2S_APRS_RX)
+#if defined(HAS_SSTV_MENU) && defined(I2S_APRS_RX) && !defined(PLATFORM_MD9600) // MD-9600: no 128 x 64 picture view yet
 
 #define SSTV_Y0          (DISPLAY_SIZE_Y - SSTV_RX_ROWS) // picture under a one line status bar
 // Screens of only 120 lines (DM-1701): the status line covers the top of the picture

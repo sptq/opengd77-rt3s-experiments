@@ -746,6 +746,8 @@ void applicationMainTask(void)
 #include "hardware/SPI_Flash.h"
 #include "interfaces/adc.h"
 #include "hardware/radioHardwareInterface.h"
+#include "interfaces/i2s.h"      // Fork: APRS RX (I2S_APRS_RX, the ADC capture on the MD-9600)
+#include "functions/aprsRx.h"
 
 #include "io/buttons.h"
 #include "usb/usb_com.h"
@@ -1208,6 +1210,9 @@ void applicationMainTask(void)
 
 	aprsBeaconingInit();
 	aprsBeaconingStart();
+#if defined(I2S_APRS_RX)
+	aprsRxSetBackground(settingsIsOptionBitSet(BIT_APRS_RX_BACKGROUND)); // Fork: restore APRS RX background mode
+#endif
 
 	/* Infinite loop */
 	for(;;)
