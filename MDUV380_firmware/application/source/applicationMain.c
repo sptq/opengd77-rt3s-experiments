@@ -758,6 +758,12 @@ void applicationMainTask(void)
 #include "interfaces/gps.h"
 #include "interfaces/settingsStorage.h"
 #include "interfaces/remoteHead.h"
+// Fork: the EMCOM features of the main loop (SOS beacons, event log, DMR SMS, net control, skeds)
+#include "user_interface/uiEmcom.h"
+#include "functions/eventLog.h"
+#include "functions/netControl.h"
+#include "functions/sked.h"
+#include "functions/dmrSms.h"
 
 #if defined(USING_EXTERNAL_DEBUGGER)
 #include "SeggerRTT/RTT/SEGGER_RTT.h"
