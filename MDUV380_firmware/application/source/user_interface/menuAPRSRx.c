@@ -34,6 +34,8 @@
 // reply / new message (canned texts, editable in Options > APRS, or a text typed on the keypad);
 // '1': new message to a callsign typed on the keypad; '*' on a station: GPS waypoint, long '*': also
 // saved in the waypoint list (fieldData.h) under the callsign.
+// MD-9600 (128 x 64, EMCOM_UI_MONO): the same views and keys in aprsMonDrawMono(), the message
+// opens on '*' in every style, 'D' on the microphone switches the background mode.
 #define APRS_MON_REDRAW_MS      1000U
 #define APRS_MON_CHARS          26     // 160 px / 6 px font
 #define APRS_MON_STATUS_Y       (MENU_HEADER_HEIGHT + 2)
@@ -51,7 +53,7 @@ typedef enum
 	APRS_MON_VIEW_MESSAGES,
 	APRS_MON_VIEW_MAX
 } aprsMonView_t;
-#if defined(HAS_GPS) && (defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701))
+#if defined(HAS_GPS) && (defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD9600))
 #define APRS_MON_WAYPOINT
 #endif
 #define APRS_MON_NUM_REPLIES    (APRS_REPLY_SLOTS + 1) // row 0: type a text, then the canned replies (fieldData.c)
@@ -68,8 +70,13 @@ static uint8_t aprsMonEditStage = APRS_MON_EDIT_NONE;
 static uint32_t aprsMonReplyIndex = 0;
 static char aprsMonReplyTo[APRS_RX_CALL_LEN];
 #if defined(HAS_EMCOM_UI)
-// Fork: EMCOM styles: '*' on a message opens it on its own screen (whole text, wrapped)
+// Fork: EMCOM styles (and always on the 128 x 64 screen): '*' on a message opens it on its own screen (whole text, wrapped)
 #define APRS_MON_READ_VIEW
+#if defined(EMCOM_UI_MONO)
+#define APRS_MON_MONO           true
+#else
+#define APRS_MON_MONO           false
+#endif
 static bool aprsMonReadView = false;
 static uint32_t aprsMonReadTimeMs = 0; // the message shown (found again when newer ones arrive):
 static uint16_t aprsMonReadHash = 0;   // its time and a hash of peer + text
@@ -87,7 +94,9 @@ static APRS_RX_CCMRAM char aprsMonText[300]; // TNC2 text of the frame shown in 
 static void aprsMonSetEnabled(bool enable);
 static void aprsMonUpdate(uint32_t now);
 static void aprsMonDraw(void);
+#if !defined(EMCOM_UI_MONO)
 static void aprsMonFooter(const char *text, const char *chip, themeItem_t chipColour);
+#endif
 static bool aprsMonHandleEvent(uiEvent_t *ev);
 
 static void aprsMonSetEnabled(bool enable)
@@ -154,6 +163,7 @@ static void aprsMonAge(uint32_t ms, char *buf, size_t size)
 	}
 }
 
+#if !defined(EMCOM_UI_MONO) // the 160 x 128 views (128 x 64: aprsMonDrawMono())
 // Copy up to APRS_MON_CHARS chars of 'text' starting at 'offset' into 'line'
 static void aprsMonSlice(const char *text, uint32_t textLen, uint32_t offset, char *line)
 {
@@ -383,6 +393,8 @@ static void aprsMonDrawRaw(void)
 	aprsMonFooter("UP/DN SCROLL  * RED BACK", NULL, THEME_ITEM_FG_DEFAULT);
 }
 
+#endif // !EMCOM_UI_MONO
+
 // --- Stations / radar helpers -------------------------------------------------------
 static uint32_t aprsMonStationIndex(void)
 {
@@ -427,6 +439,7 @@ static void aprsMonStationMove(int dir, bool needPos)
 	}
 }
 
+#if !defined(EMCOM_UI_MONO) // the 160 x 128 views (128 x 64: aprsMonDrawMono())
 // --- Stations view -------------------------------------------------------------------
 #define APRS_MON_STATION_ROWS   ((DISPLAY_SIZE_Y - APRS_MON_LIST_Y - APRS_MON_FOOTER_H - 1) / (FONT_SIZE_1_HEIGHT + 1))
 
@@ -738,6 +751,8 @@ static void aprsMonDrawMessages(void)
 	aprsMonFooter("GRN REPLY 1 NEW # VIEW", NULL, THEME_ITEM_FG_DEFAULT);
 }
 
+#endif // !EMCOM_UI_MONO
+
 #if defined(APRS_MON_READ_VIEW)
 // --- Messages, EMCOM styles: two line rows (direction, sender, distance, time / ACK state, text) and
 // a read view. Direction and ACK state are words and symbols, not only colours.
@@ -782,6 +797,7 @@ static aprsMsgSymbol_t aprsMsgState(const aprsRxMsgEntry_t *m, char *word, size_
 	}
 }
 
+#if !defined(EMCOM_UI_MONO)
 // 7 x 7 symbol, top left at (x, y)
 static void aprsMsgSymbol(int16_t x, int16_t y, aprsMsgSymbol_t sym, themeItem_t colour)
 {
@@ -837,6 +853,8 @@ static void aprsMsgDirChip(int16_t x, int16_t y, const aprsRxMsgEntry_t *m, bool
 	displayThemeResetToDefault();
 }
 
+#endif // !EMCOM_UI_MONO
+
 // Time of the message: UTC "14:32" when the clock is set, else its age ("12m"); 'age' always set
 static void aprsMsgTime(const aprsRxMsgEntry_t *m, uint32_t now, char *clock, size_t size, char *age, size_t ageSize)
 {
@@ -883,6 +901,7 @@ static bool aprsMsgDistance(const char *peer, char *dist, size_t size, unsigned 
 	return false;
 }
 
+#if !defined(EMCOM_UI_MONO)
 static void aprsMonDrawMessagesEmcom(void)
 {
 	char line[APRS_MON_CHARS + 1];
@@ -973,6 +992,8 @@ static void aprsMonDrawMessagesEmcom(void)
 	aprsMonFooter("* READ  GRN REPLY  1 NEW", NULL, THEME_ITEM_FG_DEFAULT);
 }
 
+#endif // !EMCOM_UI_MONO
+
 // Word wrap of 'str' in lines of 'perLine' characters, drawn at x 4 from 'y' when 'draw' (at most
 // 'maxLines'). Returns the number of lines needed.
 static uint32_t aprsMonWrap(const char *str, uint32_t perLine, uint32_t maxLines, int16_t y, int16_t lineH, ucFont_t font, bool draw)
@@ -1035,6 +1056,7 @@ static void aprsMsgRemember(const aprsRxMsgEntry_t *m)
 	aprsMonReadHash = (m ? aprsMsgHash(m) : 0);
 }
 
+#if !defined(EMCOM_UI_MONO)
 // One message: direction and sender in 8x16, ACK state, time, age, distance / bearing, the whole text
 static void aprsMonDrawMessageRead(void)
 {
@@ -1137,8 +1159,10 @@ static void aprsMonDrawMessageRead(void)
 	aprsMonFooter(((m->kind == APRS_MSG_IN_BULLETIN) ? "UP/DN NEXT  RED BACK" : "GRN REPLY UP/DN  RED BACK"), NULL, THEME_ITEM_FG_DEFAULT);
 	displayRender();
 }
-#endif
+#endif // !EMCOM_UI_MONO
+#endif // APRS_MON_READ_VIEW
 
+#if !defined(EMCOM_UI_MONO) // the 160 x 128 views (128 x 64: aprsMonDrawMono())
 // Reply / new message: a text typed on the keypad or a canned one
 static void aprsMonDrawReply(void)
 {
@@ -1172,6 +1196,8 @@ static void aprsMonDrawReply(void)
 
 	aprsMonFooter("GRN SEND  * TO  RED BACK", NULL, THEME_ITEM_FG_DEFAULT);
 }
+
+#endif // !EMCOM_UI_MONO
 
 static void aprsMonEditStart(aprsMonEdit_t stage)
 {
@@ -1261,11 +1287,671 @@ static void aprsMonSetView(aprsMonView_t view)
 	aprsMonView = view;
 }
 
+#if defined(EMCOM_UI_MONO)
+// --- 128 x 64 (MD-9600): title bar with the capture state (level bar while listening), 9 px rows
+// in the 6x8 font (the selected one dark), a dotted divider before the details of the selection,
+// the dotted key bar. Mockups aprs_list / aprs_msg (MD9600_firmware/tools/mockups).
+#define MONO_BODY_Y      10
+#define MONO_ROW_H       9
+#define MONO_LIST_ROWS   3U    // list over the details
+#define MONO_FULL_ROWS   5U    // list alone
+#define MONO_DIV_Y       37
+#define MONO_DETAIL_Y    39
+#define MONO_CHARS       21
+#define MONO_RADAR_R     21
+#define MONO_RADAR_CX    22
+#define MONO_RADAR_CY    32
+#define MONO_PANEL_X     48
+#define MONO_HEX_PER_LINE 7U
+
+// Copy up to 'n' chars of 'text' starting at 'offset' into 'line'
+static void monoSlice(const char *text, uint32_t textLen, uint32_t offset, char *line, uint32_t n)
+{
+	uint32_t i = 0U;
+
+	while ((i < n) && ((offset + i) < textLen))
+	{
+		line[i] = text[offset + i];
+		i++;
+	}
+	line[i] = 0;
+}
+
+// Title, and on its right the unread messages, the state (not listening) or the audio level
+static void monoTitle(const char *title, const aprsRxStatus_t *st, const char *counter)
+{
+	char right[12];
+	uint32_t unread = aprsRxMessageUnreadCount();
+
+	right[0] = 0;
+	if (counter)
+	{
+		snprintf(right, sizeof(right), "%s", counter);
+	}
+	else if (trxGetMode() != RADIO_MODE_ANALOG)
+	{
+		snprintf(right, sizeof(right), "FM ONLY");
+	}
+	else if (st->state == APRS_RX_STATE_NO_CLOCK)
+	{
+		snprintf(right, sizeof(right), "NO CLK");
+	}
+	else if (st->state != APRS_RX_STATE_LISTENING)
+	{
+		snprintf(right, sizeof(right), "PAUSE");
+	}
+	else if (unread && (aprsMonView != APRS_MON_VIEW_MESSAGES))
+	{
+		snprintf(right, sizeof(right), "MSG %u", (unsigned)unread);
+	}
+
+	emcomUiTitle(title, (right[0] ? right : NULL));
+
+	if (right[0] == 0)
+	{
+		// audio level, light on the dark title bar, "BG" before it while APRS RX runs in the background
+		displayDrawRect((DISPLAY_SIZE_X - 24), 2, 22, 5, false); // light
+		displayFillRect((DISPLAY_SIZE_X - 23), 3, (int16_t)((st->levelPercent * 20U) / 100U), 3, true);
+		if (aprsRxGetBackground())
+		{
+			displayPrintCore((DISPLAY_SIZE_X - 39), 1, "BG", FONT_SIZE_1, TEXT_ALIGN_LEFT, true);
+		}
+	}
+}
+
+// Row 'r' of a list: dark when selected, 'left' (cut to fit) and 'right' (right aligned)
+static void monoRow(uint32_t r, const char *left, const char *right, bool sel)
+{
+	int16_t y = (int16_t)(MONO_BODY_Y + (r * MONO_ROW_H));
+	char buf[MONO_CHARS + 1];
+	size_t maxLeft = (MONO_CHARS - (right[0] ? (strlen(right) + 1) : 0));
+
+	snprintf(buf, sizeof(buf), "%s", left);
+	if (strlen(buf) > maxLeft)
+	{
+		buf[maxLeft] = 0;
+	}
+	if (sel)
+	{
+		displayFillRect(0, y, DISPLAY_SIZE_X, MONO_ROW_H, false);
+	}
+	displayPrintCore(1, (y + 1), buf, FONT_SIZE_1, TEXT_ALIGN_LEFT, sel);
+	if (right[0])
+	{
+		displayPrintCore((int16_t)(DISPLAY_SIZE_X - 1 - (strlen(right) * 6)), (y + 1), right, FONT_SIZE_1, TEXT_ALIGN_LEFT, sel);
+	}
+}
+
+// Up to two lines of 'text' (21 characters each) under the divider
+static void monoDetail(const char *text, uint32_t len)
+{
+	char line[MONO_CHARS + 1];
+
+	emcomUiDivider(MONO_DIV_Y);
+	for (uint32_t l = 0; l < 2U; l++)
+	{
+		if ((l * MONO_CHARS) >= len)
+		{
+			break;
+		}
+		monoSlice(text, len, (l * MONO_CHARS), line, MONO_CHARS);
+		displayPrintCore(0, (int16_t)(MONO_DETAIL_Y + (l * 8)), line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
+}
+
+// Empty view: a word in 8x16 and a hint (on a DMR channel: the radio must be on FM)
+static void monoHint(const char *big, const char *small, const char *extra, const char *keys)
+{
+	if (trxGetMode() != RADIO_MODE_ANALOG)
+	{
+		big = "FM only";
+		small = "Switch to FM";
+		extra = NULL;
+	}
+	displayPrintCentered(15, big, FONT_SIZE_3);
+	displayPrintCentered(35, small, FONT_SIZE_1);
+	if (extra)
+	{
+		displayPrintCentered(45, extra, FONT_SIZE_1);
+	}
+	emcomUiKeyBar(keys);
+}
+
+static void monoFrames(const aprsRxStatus_t *st)
+{
+	char left[APRS_MON_CHARS + 1];
+	char age[8];
+	char text[(2 * MONO_CHARS) + 1];
+	uint32_t count = aprsRxHistoryCount();
+	uint32_t now = ticksGetMillis();
+	uint32_t first = ((aprsMonSelected >= MONO_LIST_ROWS) ? (aprsMonSelected - MONO_LIST_ROWS + 1U) : 0U);
+
+	monoTitle("APRS frames", st, NULL);
+	if (count == 0U)
+	{
+		snprintf(text, sizeof(text), "OK %u  ERR %u", (unsigned)st->framesOk, (unsigned)st->crcErrors);
+		monoHint("Listening", "FM, e.g. 144.800", text, "# view  1 msg  RED exit");
+		return;
+	}
+
+	for (uint32_t r = 0U; r < MONO_LIST_ROWS; r++)
+	{
+		const aprsRxFrame_t *f = aprsRxHistoryGet(first + r);
+		aprsRxParsed_t p;
+
+		if (f == NULL)
+		{
+			break;
+		}
+		aprsMonAge((now - f->timeMs), age, sizeof(age));
+		if (aprsRxParse(f, &p))
+		{
+			snprintf(left, sizeof(left), "%s>%s", p.src, p.dst);
+		}
+		else
+		{
+			snprintf(left, sizeof(left), "(bad header)");
+		}
+		monoRow(r, left, age, ((first + r) == aprsMonSelected));
+	}
+
+	// info field of the selected frame
+	const aprsRxFrame_t *f = aprsRxHistoryGet(aprsMonSelected);
+	aprsRxParsed_t p;
+	uint32_t n = 0U;
+
+	if (f && aprsRxParse(f, &p))
+	{
+		for (uint16_t i = 0U; (i < p.infoLen) && (n < (sizeof(text) - 1U)); i++)
+		{
+			char c = (char)p.info[i];
+			text[n++] = (((c >= 0x20) && (c <= 0x7E)) ? c : '.');
+		}
+	}
+	text[n] = 0;
+	monoDetail(text, n);
+	emcomUiKeyBar("* raw # view 0 clear");
+}
+
+// TNC2 text, then the hex dump, five lines scrolled with UP / DOWN
+static void monoRaw(const aprsRxStatus_t *st)
+{
+	char line[MONO_CHARS + 1];
+	char counter[12];
+	const aprsRxFrame_t *f = aprsRxHistoryGet(aprsMonSelected);
+
+	if (f == NULL)
+	{
+		aprsMonRawView = false;
+		monoFrames(st);
+		return;
+	}
+
+	snprintf(counter, sizeof(counter), "%u/%u", (unsigned)(aprsMonSelected + 1U), (unsigned)aprsRxHistoryCount());
+	monoTitle("APRS raw", st, counter);
+
+	uint32_t textLen = aprsRxFormatTnc2(f, aprsMonText, sizeof(aprsMonText));
+	uint32_t textLines = ((textLen + MONO_CHARS - 1U) / MONO_CHARS);
+	uint32_t hexLines = ((f->len + MONO_HEX_PER_LINE - 1U) / MONO_HEX_PER_LINE);
+	uint32_t totalLines = (textLines + 1U + hexLines);
+	uint32_t maxScroll = ((totalLines > MONO_FULL_ROWS) ? (totalLines - MONO_FULL_ROWS) : 0U);
+
+	if (aprsMonRawScroll > maxScroll)
+	{
+		aprsMonRawScroll = maxScroll;
+	}
+
+	for (uint32_t r = 0U; r < MONO_FULL_ROWS; r++)
+	{
+		uint32_t l = (aprsMonRawScroll + r);
+		int16_t y = (int16_t)(MONO_BODY_Y + (r * MONO_ROW_H));
+
+		if (l >= totalLines)
+		{
+			break;
+		}
+		if (l < textLines)
+		{
+			monoSlice(aprsMonText, textLen, (l * MONO_CHARS), line, MONO_CHARS);
+		}
+		else if (l == textLines)
+		{
+			snprintf(line, sizeof(line), "-- hex %u bytes%s --", (unsigned)f->len, (f->truncated ? "+" : ""));
+		}
+		else
+		{
+			uint32_t off = ((l - textLines - 1U) * MONO_HEX_PER_LINE);
+			uint32_t n = 0U;
+
+			line[0] = 0;
+			for (uint32_t i = 0U; (i < MONO_HEX_PER_LINE) && ((off + i) < f->len); i++)
+			{
+				n += snprintf(&line[n], (sizeof(line) - n), "%s%02X", (i ? " " : ""), f->data[off + i]);
+			}
+		}
+		displayPrintCore(0, (y + 1), line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
+	emcomUiKeyBar("UP/DN  * RED back");
+}
+
+// Stations (mockup aprs_list): call, distance, age
+static void monoStations(const aprsRxStatus_t *st)
+{
+	char right[16];
+	char age[8];
+	char dist[12];
+	uint32_t count = aprsRxStationCount();
+	uint32_t now = ticksGetMillis();
+	uint32_t sel = aprsMonStationIndex();
+	uint32_t first = ((sel >= MONO_FULL_ROWS) ? (sel - MONO_FULL_ROWS + 1U) : 0U);
+	double myLat, myLon;
+	bool hasOwn = aprsRxOwnPosition(&myLat, &myLon);
+
+	monoTitle("APRS stations", st, NULL);
+	if (count == 0U)
+	{
+		monoHint("No stations", "FM, e.g. 144.800", NULL, "# view  1 msg  RED exit");
+		return;
+	}
+
+	for (uint32_t r = 0U; r < MONO_FULL_ROWS; r++)
+	{
+		const aprsRxStation_t *s = aprsRxStationGet(first + r);
+
+		if (s == NULL)
+		{
+			break;
+		}
+		aprsMonAge((now - s->lastMs), age, sizeof(age));
+		if (s->hasPos && hasOwn)
+		{
+			aprsRxFormatDistance(aprsRxDistanceKm(myLat, myLon, s->lat, s->lon), dist, sizeof(dist));
+		}
+		else
+		{
+			snprintf(dist, sizeof(dist), "%s", (s->hasPos ? "pos" : "-"));
+		}
+		snprintf(right, sizeof(right), "%6s %3s", dist, age);
+		monoRow(r, s->name, right, ((first + r) == sel));
+	}
+#if defined(APRS_MON_WAYPOINT)
+	emcomUiKeyBar("GRN msg * wpt # view");
+#else
+	emcomUiKeyBar("GRN msg  # view");
+#endif
+}
+
+// Radar: north up, own position in the centre, the selected station on the right
+static void monoRadar(const aprsRxStatus_t *st)
+{
+	static const float ranges[] = { 0.5f, 1.0f, 2.0f, 5.0f, 10.0f, 20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f };
+	char buf[24];
+	char dist[12];
+	char age[8];
+	double myLat, myLon;
+	double maxDist = 0.0;
+	uint32_t count = aprsRxStationCount();
+	uint32_t now = ticksGetMillis();
+
+	monoTitle("APRS radar", st, NULL);
+	if (aprsRxOwnPosition(&myLat, &myLon) == false)
+	{
+		monoHint("No own pos", "GPS fix or location", NULL, "# view  RED exit");
+		return;
+	}
+
+	for (uint32_t i = 0U; i < count; i++)
+	{
+		const aprsRxStation_t *s = aprsRxStationGet(i);
+
+		if (s->hasPos)
+		{
+			double d = aprsRxDistanceKm(myLat, myLon, s->lat, s->lon);
+			maxDist = ((d > maxDist) ? d : maxDist);
+		}
+	}
+#if defined(APRS_MON_WAYPOINT)
+	double wpLat, wpLon;
+	bool hasWp = gpsWaypointGet(&wpLat, &wpLon);
+	if (hasWp)
+	{
+		double d = aprsRxDistanceKm(myLat, myLon, wpLat, wpLon);
+		maxDist = ((d > maxDist) ? d : maxDist);
+	}
+#endif
+
+	float range = ranges[(sizeof(ranges) / sizeof(ranges[0])) - 1U];
+	for (uint32_t i = 0U; i < (sizeof(ranges) / sizeof(ranges[0])); i++)
+	{
+		if (maxDist <= ranges[i])
+		{
+			range = ranges[i];
+			break;
+		}
+	}
+
+	// ring, dotted half ring and cross, north, own position
+	displayDrawCircle(MONO_RADAR_CX, MONO_RADAR_CY, MONO_RADAR_R, true);
+	for (int16_t d = (int16_t)(-MONO_RADAR_R + 2); d <= (MONO_RADAR_R - 2); d += 3)
+	{
+		displaySetPixel((MONO_RADAR_CX + d), MONO_RADAR_CY, true);
+		displaySetPixel(MONO_RADAR_CX, (MONO_RADAR_CY + d), true);
+	}
+	for (int a = 0; a < 360; a += 20)
+	{
+		displaySetPixel((int16_t)lround(MONO_RADAR_CX + (sin(a * (M_PI / 180.0)) * (MONO_RADAR_R / 2))),
+				(int16_t)lround(MONO_RADAR_CY - (cos(a * (M_PI / 180.0)) * (MONO_RADAR_R / 2))), true);
+	}
+	displayFillRect((MONO_RADAR_CX - 3), (MONO_RADAR_CY - MONO_RADAR_R - 1), 7, 3, true); // gap in the ring for the N
+	displayPrintCore((MONO_RADAR_CX - 2), (MONO_RADAR_CY - MONO_RADAR_R + 1), "N", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	displayFillTriangle(MONO_RADAR_CX, (MONO_RADAR_CY - 3), (MONO_RADAR_CX - 2), (MONO_RADAR_CY + 2), (MONO_RADAR_CX + 2), (MONO_RADAR_CY + 2), true);
+
+	// stations: dots, the selected one ringed
+	const aprsRxStation_t *selSt = aprsRxStationGet(aprsMonStationIndex());
+	if (selSt && (selSt->hasPos == false))
+	{
+		selSt = NULL;
+	}
+	for (uint32_t i = 0U; i < count; i++)
+	{
+		const aprsRxStation_t *s = aprsRxStationGet(i);
+
+		if (s->hasPos == false)
+		{
+			continue;
+		}
+		if (selSt == NULL)
+		{
+			selSt = s;
+			aprsMonStationSelect(i);
+		}
+
+		double a = (aprsRxBearingDeg(myLat, myLon, s->lat, s->lon) * (M_PI / 180.0));
+		double r = ((aprsRxDistanceKm(myLat, myLon, s->lat, s->lon) / range) * MONO_RADAR_R);
+		int16_t x = (int16_t)lround(MONO_RADAR_CX + (sin(a) * r));
+		int16_t y = (int16_t)lround(MONO_RADAR_CY - (cos(a) * r));
+
+		displayFillRect((x - 1), (y - 1), 3, 3, false);
+		if (s == selSt)
+		{
+			displayDrawCircle(x, y, 4, true);
+		}
+	}
+#if defined(APRS_MON_WAYPOINT)
+	if (hasWp)
+	{
+		double a = (aprsRxBearingDeg(myLat, myLon, wpLat, wpLon) * (M_PI / 180.0));
+		double r = ((aprsRxDistanceKm(myLat, myLon, wpLat, wpLon) / range) * MONO_RADAR_R);
+		int16_t x = (int16_t)lround(MONO_RADAR_CX + (sin(a) * r));
+		int16_t y = (int16_t)lround(MONO_RADAR_CY - (cos(a) * r));
+
+		displayDrawRect((x - 2), (y - 2), 5, 5, true); // waypoint: square
+	}
+#endif
+
+	// selected station
+	if (selSt)
+	{
+		snprintf(buf, sizeof(buf), "%.9s", selSt->name);
+		displayPrintCore(MONO_PANEL_X, MONO_BODY_Y, buf, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
+		aprsRxFormatDistance(aprsRxDistanceKm(myLat, myLon, selSt->lat, selSt->lon), dist, sizeof(dist));
+		emcomUiKeyValue(MONO_PANEL_X, (MONO_BODY_Y + 9), "DST", dist, THEME_ITEM_FG_DEFAULT);
+		snprintf(buf, sizeof(buf), "%03u", (unsigned)(aprsRxBearingDeg(myLat, myLon, selSt->lat, selSt->lon) + 0.5) % 360U);
+		emcomUiKeyValue(MONO_PANEL_X, (MONO_BODY_Y + 18), "BRG", buf, THEME_ITEM_FG_DEFAULT);
+		aprsMonAge((now - selSt->lastMs), age, sizeof(age));
+		if (selSt->speedKmh >= 0)
+		{
+			snprintf(buf, sizeof(buf), "%s %ukmh", age, (unsigned)selSt->speedKmh);
+		}
+		else
+		{
+			snprintf(buf, sizeof(buf), "%s", age);
+		}
+		emcomUiKeyValue(MONO_PANEL_X, (MONO_BODY_Y + 27), "AGE", buf, THEME_ITEM_FG_DEFAULT);
+	}
+	else
+	{
+		displayPrintCore(MONO_PANEL_X, MONO_BODY_Y, "no position", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+		displayPrintCore(MONO_PANEL_X, (MONO_BODY_Y + 9), "heard yet", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
+	aprsRxFormatDistance(range, dist, sizeof(dist));
+	emcomUiKeyValue(MONO_PANEL_X, (MONO_BODY_Y + 36), "R", dist, THEME_ITEM_FG_DEFAULT);
+#if defined(APRS_MON_WAYPOINT)
+	emcomUiKeyBar("GRN msg * wpt # view");
+#else
+	emcomUiKeyBar("GRN msg  # view");
+#endif
+}
+
+// Short state of a sent message ("ACK", "WAIT 2" ...), or the time of a received one
+static void monoMsgRight(const aprsRxMsgEntry_t *m, uint32_t now, char *buf, size_t size)
+{
+	themeItem_t colour;
+	char age[8];
+
+	if (aprsMsgState(m, buf, size, &colour) == APRS_SYM_NONE)
+	{
+		aprsMsgTime(m, now, buf, size, age, sizeof(age));
+	}
+}
+
+static void monoMessages(const aprsRxStatus_t *st)
+{
+	char left[APRS_RX_CALL_LEN + 4];
+	char right[12];
+	uint32_t count = aprsRxMessageCount();
+	uint32_t now = ticksGetMillis();
+
+	aprsRxMessagesMarkRead();
+	monoTitle("APRS messages", st, NULL);
+	if (count == 0U)
+	{
+		char own[APRS_RX_CALL_LEN + 4];
+		char line[MONO_CHARS + 1];
+		bool canTx = aprsRxGetOwnCall(own, sizeof(own));
+
+		snprintf(line, sizeof(line), "%s%s", (own[0] ? own : "no callsign"), (canTx ? "" : " no APRS"));
+		monoHint("No messages", line, NULL, "1 new  # view  RED exit");
+		return;
+	}
+	if (aprsMonMsgSelected >= count)
+	{
+		aprsMonMsgSelected = (count - 1U);
+	}
+
+	uint32_t first = ((aprsMonMsgSelected >= MONO_LIST_ROWS) ? (aprsMonMsgSelected - MONO_LIST_ROWS + 1U) : 0U);
+
+	for (uint32_t r = 0U; r < MONO_LIST_ROWS; r++)
+	{
+		const aprsRxMsgEntry_t *m = aprsRxMessageGet(first + r);
+
+		if (m == NULL)
+		{
+			break;
+		}
+		// direction by a character: '<' received, '>' sent, 'B' bulletin
+		snprintf(left, sizeof(left), "%c %s", ((m->kind >= APRS_MSG_OUT_PENDING) ? '>' : ((m->kind == APRS_MSG_IN_BULLETIN) ? 'B' : '<')), m->peer);
+		monoMsgRight(m, now, right, sizeof(right));
+		monoRow(r, left, right, ((first + r) == aprsMonMsgSelected));
+	}
+
+	const aprsRxMsgEntry_t *m = aprsRxMessageGet(aprsMonMsgSelected);
+	if (m)
+	{
+		monoDetail(m->text, strlen(m->text));
+	}
+	emcomUiKeyBar("* read GRN rep 1 new");
+}
+
+// One message (mockup aprs_msg): from > to, the whole text, the ACK state or the distance
+static void monoMessageRead(void)
+{
+	char line[MONO_CHARS + 8];
+	char own[APRS_RX_CALL_LEN + 4];
+	char clock[8];
+	char age[8];
+	char word[16];
+	uint32_t count = aprsRxMessageCount();
+	uint32_t now = ticksGetMillis();
+	themeItem_t colour;
+	unsigned bearing = 0U;
+	const aprsRxMsgEntry_t *m;
+
+	// the message shown moves down the list when newer ones arrive
+	for (uint32_t i = 0U; i < count; i++)
+	{
+		const aprsRxMsgEntry_t *e = aprsRxMessageGet(i);
+
+		if ((e->timeMs == aprsMonReadTimeMs) && (aprsMsgHash(e) == aprsMonReadHash))
+		{
+			aprsMonMsgSelected = i;
+			break;
+		}
+	}
+	if (aprsMonMsgSelected >= count)
+	{
+		aprsMonMsgSelected = ((count > 0U) ? (count - 1U) : 0U);
+	}
+	m = aprsRxMessageGet(aprsMonMsgSelected);
+	if (m == NULL)
+	{
+		aprsMonReadView = false;
+		return;
+	}
+	aprsMsgRemember(m);
+	aprsRxMessagesMarkRead();
+
+	snprintf(line, sizeof(line), "MSG %u/%u", (unsigned)(aprsMonMsgSelected + 1U), (unsigned)count);
+	aprsMsgTime(m, now, clock, sizeof(clock), age, sizeof(age));
+	emcomUiTitle(line, clock);
+
+	aprsRxGetOwnCall(own, sizeof(own));
+	if (m->kind >= APRS_MSG_OUT_PENDING)
+	{
+		snprintf(line, sizeof(line), "%s > %s", (own[0] ? own : "me"), m->peer);
+	}
+	else if (m->kind == APRS_MSG_IN_BULLETIN)
+	{
+		snprintf(line, sizeof(line), "BLN %s", m->peer);
+	}
+	else
+	{
+		snprintf(line, sizeof(line), "%s > %s", m->peer, (own[0] ? own : "me"));
+	}
+	line[MONO_CHARS] = 0;
+	displayPrintCore(0, MONO_BODY_Y, line, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
+
+	// state line: sent: the ACK state (a chip); received: distance and bearing of the sender, when known
+	char dist[16];
+	bool sent = (aprsMsgState(m, word, sizeof(word), &colour) != APRS_SYM_NONE);
+
+	dist[0] = 0;
+	if ((sent == false) && aprsMsgDistance(m->peer, word, sizeof(word), &bearing))
+	{
+		snprintf(dist, sizeof(dist), "%s %03u", word, bearing);
+	}
+
+	uint32_t lines = aprsMonWrap(m->text, (MONO_CHARS - 1), 4U, 20, MONO_ROW_H, FONT_SIZE_1, false);
+	bool state = ((sent || dist[0]) && (lines <= 3U));
+
+	aprsMonWrap(m->text, (MONO_CHARS - 1), (state ? 3U : 4U), 20, MONO_ROW_H, FONT_SIZE_1, true);
+	if (state && sent)
+	{
+		emcomUiChip(4, 47, word, THEME_ITEM_FG_DEFAULT, EMCOM_CHIP_SOLID, false);
+	}
+	else if (state)
+	{
+		emcomUiKeyValue(4, 47, "DST", dist, THEME_ITEM_FG_DEFAULT);
+	}
+	emcomUiKeyBar((m->kind == APRS_MSG_IN_BULLETIN) ? "UP/DN next  RED back" : "GRN reply  RED back");
+}
+
+// Reply / new message: the recipient, a text typed on the keypad or a canned one
+static void monoReply(void)
+{
+	char line[MONO_CHARS + 8];
+	char text[APRS_TEXT_MSG_MAX + 1];
+	uint32_t rows = 4U;
+	uint32_t first = ((aprsMonReplyIndex >= rows) ? (aprsMonReplyIndex - rows + 1U) : 0U);
+
+	emcomUiTitle("APRS message", NULL);
+	emcomUiKeyValue(0, MONO_BODY_Y, "TO", (aprsMonReplyTo[0] ? aprsMonReplyTo : "? (* to type)"), THEME_ITEM_FG_DEFAULT);
+	for (uint32_t r = 0U; r < rows; r++)
+	{
+		uint32_t i = (first + r);
+
+		if (i >= APRS_MON_NUM_REPLIES)
+		{
+			break;
+		}
+		if (i == 0U)
+		{
+			snprintf(line, sizeof(line), "> Type a message...");
+		}
+		else
+		{
+			fieldAprsReplyGet((int)(i - 1U), text);
+			snprintf(line, sizeof(line), "%s", text);
+		}
+		monoRow((r + 1U), line, "", (i == aprsMonReplyIndex));
+	}
+	emcomUiKeyBar("GRN send * to RED back");
+}
+
+static void aprsMonDrawMono(void)
+{
+	aprsRxStatus_t st;
+
+	aprsRxGetStatus(&st);
+	displayClearBuf();
+
+	if (aprsMonReplyActive)
+	{
+		monoReply();
+	}
+	else if (aprsMonReadView && (aprsMonView == APRS_MON_VIEW_MESSAGES) && (aprsRxMessageCount() > 0U))
+	{
+		monoMessageRead();
+		if (aprsMonReadView == false)
+		{
+			displayClearBuf();
+			monoMessages(&st);
+		}
+	}
+	else if (aprsMonRawView)
+	{
+		monoRaw(&st);
+	}
+	else
+	{
+		aprsMonReadView = false;
+		switch (aprsMonView)
+		{
+			case APRS_MON_VIEW_MESSAGES:
+				monoMessages(&st);
+				break;
+			case APRS_MON_VIEW_STATIONS:
+				monoStations(&st);
+				break;
+			case APRS_MON_VIEW_RADAR:
+				monoRadar(&st);
+				break;
+			default:
+				monoFrames(&st);
+				break;
+		}
+	}
+	displayRender();
+}
+#endif // EMCOM_UI_MONO
+
 static void aprsMonDraw(void)
 {
+#if !defined(EMCOM_UI_MONO)
 	static const char *titles[] = { "APRS frames", "APRS stations", "APRS radar", "APRS messages" };
-	char line[APRS_MON_CHARS + 1];
 	aprsRxStatus_t st;
+#endif
+	char line[APRS_MON_CHARS + 1];
 
 	if (aprsMonEditStage != APRS_MON_EDIT_NONE)
 	{
@@ -1281,6 +1967,9 @@ static void aprsMonDraw(void)
 		return;
 	}
 
+#if defined(EMCOM_UI_MONO)
+	aprsMonDrawMono();
+#else
 #if defined(APRS_MON_READ_VIEW)
 	if (aprsMonReadView && (aprsMonReplyActive == false) && (aprsMonView == APRS_MON_VIEW_MESSAGES))
 	{
@@ -1399,6 +2088,7 @@ static void aprsMonDraw(void)
 	}
 
 	displayRender();
+#endif // EMCOM_UI_MONO
 }
 
 // Returns true when the event was consumed by the monitor
@@ -1502,7 +2192,7 @@ static bool aprsMonHandleEvent(uiEvent_t *ev)
 		}
 	}
 	else if (KEYCHECK_SHORTUP(ev->keys, KEY_STAR) && (aprsMonRawView == false) && (aprsMonView == APRS_MON_VIEW_MESSAGES) &&
-			emcomStyleEnabled() && (aprsRxMessageCount() > 0))
+			(emcomStyleEnabled() || APRS_MON_MONO) && (aprsRxMessageCount() > 0))
 	{
 		const aprsRxMsgEntry_t *m = aprsRxMessageGet(aprsMonMsgSelected);
 
@@ -1555,6 +2245,15 @@ static bool aprsMonHandleEvent(uiEvent_t *ev)
 		aprsMonDraw();
 		return true;
 	}
+
+#if defined(PLATFORM_MD9600)
+	if (KEYCHECK_SHORTUP(ev->keys, KEY_D) && (aprsMonRawView == false))
+	{
+		aprsRxToggleBackground(); // the microphone 'D': APRS RX in the background on / off (SK1 + 4 on the RT3S)
+		aprsMonDraw();
+		return true;
+	}
+#endif
 
 	if (KEYCHECK_SHORTUP(ev->keys, KEY_9))
 	{
