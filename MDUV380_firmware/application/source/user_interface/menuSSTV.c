@@ -14,6 +14,10 @@
  * paused meanwhile (the SSTV decoder borrows their memory), and so are the
  * APRS beacons and message replies.
  *
+ * MD-9600 (128 x 64 mono): the picture goes to its own 160 x 120 buffer in the CCM RAM, in the
+ * format of the RT3S screen (byte swapped RGB565), so the store and the web tools are the same;
+ * the screen shows it as an 85 x 64 ordered dither of the luminance, the state beside it.
+ *
  * Use of this source code or binary releases for commercial purposes is
  * strictly forbidden (see license.txt).
  */
@@ -32,7 +36,7 @@
 #include "functions/settings.h"
 #include "user_interface/uiEmcom.h"
 
-#if defined(HAS_SSTV_MENU) && defined(I2S_APRS_RX) && !defined(PLATFORM_MD9600) // MD-9600: no 128 x 64 picture view yet
+#if defined(HAS_SSTV_MENU) && defined(I2S_APRS_RX)
 
 #define SSTV_Y0          (DISPLAY_SIZE_Y - SSTV_RX_ROWS) // picture under a one line status bar
 // Screens of only 120 lines (DM-1701): the status line covers the top of the picture
@@ -62,6 +66,22 @@ static const struct
 };
 #define SSTV_NUM_PRESETS  (sizeof(SSTV_PRESETS) / sizeof(SSTV_PRESETS[0]))
 
+#if defined(EMCOM_UI_MONO)
+#define MONO_PIC_W       85     // 160 x 120 scaled to the screen height
+#define MONO_PIC_H       64
+#define MONO_PANEL_X     86     // 7 characters on the right
+static APRS_RX_CCMRAM uint16_t sstvPicture[SSTV_RX_ROWS * SSTV_RX_WIDTH]; // CCM, cleared when a picture starts
+#define SSTV_PIXELS      sstvPicture
+
+// IRQ context: the decoder writes the pixels into the picture buffer (RGB565, red in the high bits,
+// bytes swapped: as the RT3S screen buffer)
+static void sstvPixel(uint16_t x, uint16_t row, uint8_t r, uint8_t g, uint8_t b)
+{
+	sstvPicture[(row * SSTV_RX_WIDTH) + x] = __builtin_bswap16((uint16_t)(((r & 0xF8U) << 8) | ((g & 0xFCU) << 3) | (b >> 3)));
+}
+#else
+#define SSTV_PIXELS      (&displayGetPrimaryScreenBuffer()[SSTV_Y0 * DISPLAY_SIZE_X])
+
 // IRQ context: the decoder writes the pixels straight into the screen buffer
 static void sstvPixel(uint16_t x, uint16_t row, uint8_t r, uint8_t g, uint8_t b)
 {
@@ -81,7 +101,9 @@ static int16_t chip(int16_t x, int16_t y, int16_t h, const char *text, themeItem
 	displayPrintCore((x + 2), (y + ((h - FONT_SIZE_1_HEIGHT) / 2)), text, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, true);
 	return w;
 }
+#endif
 
+#if !defined(EMCOM_UI_MONO)
 static const char *rxStateText(const aprsRxStatus_t *rx, themeItem_t *colour)
 {
 	if (rx->state == APRS_RX_STATE_LISTENING)
@@ -102,6 +124,7 @@ static const char *rxStateText(const aprsRxStatus_t *rx, themeItem_t *colour)
 	*colour = THEME_ITEM_FG_RSSI_BAR_S9P;
 	return "PAUSE";
 }
+#endif
 
 // "145.800 ISS", "437.7963 ISS DOP": the frequency the screen listens on
 static void freqText(char *buf, size_t size)
@@ -169,6 +192,176 @@ static void applyPreset(uint8_t newPreset)
 	preset = newPreset;
 }
 
+#if defined(EMCOM_UI_MONO)
+// "Robot 36" -> "R36", "Martin M1" -> "M1", "PD 120" -> "PD120"
+static void shortMode(const char *name, char *out, size_t size)
+{
+	const char *last = strrchr(name, ' ');
+
+	if (last == NULL)
+	{
+		snprintf(out, size, "%s", name);
+	}
+	else if ((last[1] >= 'A') && (last[1] <= 'Z'))
+	{
+		snprintf(out, size, "%s", (last + 1));
+	}
+	else if ((name[1] >= 'A') && (name[1] <= 'Z'))
+	{
+		snprintf(out, size, "%.*s%s", (int)(last - name), name, (last + 1));
+	}
+	else
+	{
+		snprintf(out, size, "%c%s", name[0], (last + 1));
+	}
+}
+
+static const char *monoState(const sstvRxStatus_t *st, const aprsRxStatus_t *rx)
+{
+	if (rx->state == APRS_RX_STATE_LISTENING)
+	{
+		return ((st->state == SSTV_RX_DONE) ? "DONE" : "RX");
+	}
+	if (trxGetMode() != RADIO_MODE_ANALOG)
+	{
+		return "NO FM";
+	}
+	return ((rx->state == APRS_RX_STATE_NO_CLOCK) ? "NO CLK" : "PAUSE");
+}
+
+// No picture yet (128 x 64): title with the pictures saved, state and tone, "Waiting", the frequency
+static void drawIdleMono(const sstvRxStatus_t *st, const aprsRxStatus_t *rx)
+{
+	char line[SSTV_CHARS + 1];
+
+	displayClearBuf();
+#if defined(HAS_SSTV_STORE)
+	snprintf(line, sizeof(line), "%u/%u", (unsigned)sstvStoreCount(), (unsigned)SSTV_STORE_SLOTS);
+	emcomUiTitle("SSTV", line);
+#else
+	emcomUiTitle("SSTV", NULL);
+#endif
+
+	int16_t x = (int16_t)(emcomUiChip(0, 11, monoState(st, rx), THEME_ITEM_FG_DEFAULT, EMCOM_CHIP_SOLID, false) + 3);
+	if (doppler)
+	{
+		x = (int16_t)(x + emcomUiChip(x, 11, "DOP", THEME_ITEM_FG_DEFAULT, EMCOM_CHIP_OUTLINE, false) + 3);
+	}
+	if (st->lastVis)
+	{
+		snprintf(line, sizeof(line), "VIS %u ?", (unsigned)st->lastVis); // not a known mode
+	}
+	else if (st->freqHz)
+	{
+		snprintf(line, sizeof(line), "%uHz", (unsigned)st->freqHz);
+	}
+	else
+	{
+		line[0] = 0;
+	}
+	emcomUiText(x, 11, line, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, false);
+	snprintf(line, sizeof(line), "%ddBm", trxGetRSSIdBm(RADIO_DEVICE_PRIMARY));
+	emcomUiText(DISPLAY_SIZE_X, 11, line, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT, true);
+
+	if (trxGetMode() != RADIO_MODE_ANALOG)
+	{
+		displayPrintCentered(22, "FM only", FONT_SIZE_3);
+		displayPrintCentered(42, "UP/DN: FM preset", FONT_SIZE_1);
+	}
+	else
+	{
+		displayPrintCentered(21, "Waiting", FONT_SIZE_3);
+		freqText(line, sizeof(line));
+		if ((strlen(line) * 8) <= DISPLAY_SIZE_X)
+		{
+			displayPrintCentered(38, line, FONT_SIZE_3);
+		}
+		else
+		{
+			displayPrintCentered(42, line, FONT_SIZE_1);
+		}
+	}
+	emcomUiKeyBar(doppler ? "DOPPLER  0 clear  RED" : "UP/DN freq  RED exit");
+}
+
+// Picture (128 x 64): 85 x 64 ordered dither (Bayer 4 x 4) of the luminance, each point the mean
+// of 2 x 2 picture pixels; on the right the state, mode, progress or saved, frequency, key
+static void drawPictureMono(const sstvRxStatus_t *st, const aprsRxStatus_t *rx)
+{
+	static const uint8_t bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+	char line[SSTV_CHARS + 1];
+
+	displayClearBuf();
+	for (int16_t oy = 0; oy < MONO_PIC_H; oy++)
+	{
+		uint32_t sy = (((uint32_t)oy * SSTV_RX_ROWS) / MONO_PIC_H);
+		const uint16_t *r0 = &sstvPicture[sy * SSTV_RX_WIDTH];
+		const uint16_t *r1 = &sstvPicture[(((sy + 1U) < SSTV_RX_ROWS) ? (sy + 1U) : sy) * SSTV_RX_WIDTH];
+
+		for (int16_t ox = 0; ox < MONO_PIC_W; ox++)
+		{
+			uint32_t sx = (((uint32_t)ox * SSTV_RX_WIDTH) / MONO_PIC_W);
+			uint32_t sx1 = (((sx + 1U) < SSTV_RX_WIDTH) ? (sx + 1U) : sx);
+			uint16_t px[4] = { r0[sx], r0[sx1], r1[sx], r1[sx1] };
+			uint32_t lum = 0U;
+
+			for (int i = 0; i < 4; i++)
+			{
+				uint16_t v = __builtin_bswap16(px[i]);
+
+				// Y = 0.30 R + 0.59 G + 0.11 B, 0..255 per pixel
+				lum += ((((v >> 11) & 0x1FU) * 8U * 77U) + (((v >> 5) & 0x3FU) * 4U * 151U) + ((v & 0x1FU) * 8U * 28U)) >> 8;
+			}
+			if ((lum / 4U) < ((bayer[oy & 3][ox & 3] * 16U) + 8U))
+			{
+				displaySetPixel(ox, oy, true); // dark
+			}
+		}
+	}
+
+	int16_t x = MONO_PANEL_X;
+	emcomUiChip(x, 1, monoState(st, rx), THEME_ITEM_FG_DEFAULT, EMCOM_CHIP_SOLID, false);
+	shortMode(st->modeName, line, sizeof(line));
+	line[7] = 0;
+	displayPrintCore(x, 11, line, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
+
+	line[0] = 0;
+	if (st->state == SSTV_RX_RECEIVING)
+	{
+		snprintf(line, sizeof(line), "%u/%u", (unsigned)(st->row + 1U), (unsigned)SSTV_RX_ROWS);
+		displayDrawRect(x, 29, 42, 5, true);
+		displayFillRect((x + 1), 30, (int16_t)((((uint32_t)st->row + 1U) * 40U) / SSTV_RX_ROWS), 3, false);
+	}
+#if defined(HAS_SSTV_STORE)
+	else if (sstvStoreBusy())
+	{
+		snprintf(line, sizeof(line), "SAVING");
+	}
+	else if (savedPicture)
+	{
+		snprintf(line, sizeof(line), "SAVED");
+		char n[8];
+		snprintf(n, sizeof(n), "%u/%u", (unsigned)sstvStoreCount(), (unsigned)SSTV_STORE_SLOTS);
+		displayPrintCore(x, 29, n, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
+#endif
+	displayPrintCore(x, 20, line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+
+	if (doppler)
+	{
+		snprintf(line, sizeof(line), "DOP");
+	}
+	else
+	{
+		uint32_t f = currentChannelData->rxFreq; // 10 Hz units
+
+		snprintf(line, sizeof(line), "%u.%03u", (unsigned)(f / 100000U), (unsigned)((f % 100000U) / 100U));
+	}
+	displayPrintCore(x, 38, line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	displayPrintCore(x, 47, "0 new", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	displayPrintCore(x, 56, "A back", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+}
+#else
 #if defined(HAS_EMCOM_UI)
 static void drawIdleEmcom(const sstvRxStatus_t *st, const aprsRxStatus_t *rx);
 static void drawPictureBarEmcom(const sstvRxStatus_t *st, const aprsRxStatus_t *rx);
@@ -455,6 +648,7 @@ static void drawPictureBarEmcom(const sstvRxStatus_t *st, const aprsRxStatus_t *
 	displayThemeResetToDefault();
 }
 #endif
+#endif // EMCOM_UI_MONO
 
 static void updateScreen(void)
 {
@@ -467,9 +661,13 @@ static void updateScreen(void)
 	// a new picture starts: the whole screen goes to the picture
 	if ((st.state == SSTV_RX_RECEIVING) && (lastState != SSTV_RX_RECEIVING))
 	{
+#if defined(EMCOM_UI_MONO)
+		memset(sstvPicture, 0, sizeof(sstvPicture));
+#else
 		displayThemeApply(THEME_ITEM_FG_DEFAULT, THEME_ITEM_BG);
 		displayFillRect(0, 0, DISPLAY_SIZE_X, DISPLAY_SIZE_Y, true);
 		displayThemeResetToDefault();
+#endif
 		hasPicture = true;
 	}
 	if ((st.state == SSTV_RX_DONE) && (lastState == SSTV_RX_RECEIVING))
@@ -481,11 +679,15 @@ static void updateScreen(void)
 		// Saved right away, from the screen buffer: a key, a new picture or a screen pushed on
 		// top would draw over it if the save were spread over the next ticks
 		if (((uint32_t)(st.row + 1U) >= SSTV_STORE_MIN_ROWS) &&
-				sstvStoreBegin(&displayGetPrimaryScreenBuffer()[SSTV_Y0 * DISPLAY_SIZE_X], (uint16_t)(st.row + 1U), st.modeName,
+				sstvStoreBegin(SSTV_PIXELS, (uint16_t)(st.row + 1U), st.modeName,
 						currentChannelData->rxFreq, uiDataGlobal.dateTimeSecs))
 		{
 			lastState = st.state;
+#if defined(EMCOM_UI_MONO)
+			drawPictureMono(&st, &rx); // "SAVING"
+#else
 			drawPictureBar(&st, &rx); // "SAVING"
+#endif
 			displayRender();
 			sstvStoreFinish();
 			savedPicture = true;
@@ -498,6 +700,16 @@ static void updateScreen(void)
 	}
 	lastState = st.state;
 
+#if defined(EMCOM_UI_MONO)
+	if (hasPicture)
+	{
+		drawPictureMono(&st, &rx);
+	}
+	else
+	{
+		drawIdleMono(&st, &rx);
+	}
+#else
 	if (hasPicture)
 	{
 		drawPictureBar(&st, &rx);
@@ -506,6 +718,7 @@ static void updateScreen(void)
 	{
 		drawIdle(&st, &rx);
 	}
+#endif
 	displayRender();
 }
 
