@@ -41,6 +41,9 @@ typedef struct
 bool fieldPaceGet(int slot, paceSlot_t *data);  // false: empty
 void fieldPaceSet(int slot, const paceSlot_t *data); // NULL clears the slot
 bool paceActivateChannel(const paceSlot_t *data); // menuPACE.c: channel mode on that channel, false: deleted / empty
+#if defined(PLATFORM_MD9600)
+bool paceActivateNext(void); // menuPACE.c, front P4: the slot after the one in use (P > A > C > E > P), false: no plan
+#endif
 
 // --- coverage survey -----------------------------------------------------------------------
 #define COVERAGE_FLAG_FIX          0x01U  // position from a GPS fix (else no position)

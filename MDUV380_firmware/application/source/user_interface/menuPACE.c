@@ -520,6 +520,44 @@ bool paceActivateChannel(const paceSlot_t *data)
 	return true;
 }
 
+#if defined(PLATFORM_MD9600)
+// Fork (MD-9600 front P4): the next step of the plan, from any screen: the slot after the one the
+// radio is on (P > A > C > E > P, empty or deleted slots skipped), P when it is on none of them
+bool paceActivateNext(void)
+{
+	paceSlot_t slot;
+	int current = -1;
+	char msg[24];
+
+	for (int i = 0; i < PACE_SLOTS; i++)
+	{
+		if (fieldPaceGet(i, &slot) && slotIsCurrent(&slot))
+		{
+			current = i;
+			break;
+		}
+	}
+
+	for (int n = 1; n <= PACE_SLOTS; n++)
+	{
+		int i = ((current + n) % PACE_SLOTS);
+
+		if (fieldPaceGet(i, &slot) && paceActivateChannel(&slot))
+		{
+			selectedSlot = i;
+			snprintf(msg, sizeof(msg), "PACE %c %s", paceLetters[i], paceNames[i]);
+			uiNotificationShowKind(UI_ALERT_INFO, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2000U, msg, false);
+			soundSetMelody(MELODY_ACK_BEEP);
+			return true;
+		}
+	}
+
+	uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2000U, "PACE: no plan", false);
+	soundSetMelody(MELODY_ERROR_BEEP);
+	return false;
+}
+#endif
+
 // Switch the radio to the channel of a slot (channel mode). Returns false when the slot is empty.
 static bool activateSlot(int i)
 {

@@ -38,6 +38,8 @@
 #include "io/buttons.h"
 #include "hardware/HR-C6000.h"
 #include "functions/dmrSms.h"
+#include "functions/blackout.h"
+#include "functions/fieldData.h"
 #if defined(HAS_GPS)
 #include "interfaces/gps.h"
 #endif
@@ -1771,5 +1773,233 @@ void emcomSosTick(void)
 	sosPauseShown = false;
 	sosSend();
 }
+
+// --- MD-9600 front panel quick keys --------------------------------------------------------------
+// The owner's mapping: P1 blackout, P2 position, P3 radio check, P4 next PACE step, ALARM SOS.
+// A short press (released within FRONT_HOLD_MS, no other key meanwhile) is a quick key, run on the
+// release. Held longer, or with another key, P1 / P2 / ALARM keep the upstream role (SK2 / SK1 /
+// ORANGE: P1 as the function key, P2 for the channel details and monitor, ALARM for the quick
+// menu), from that moment on; P4 gives '*' while P1 is down (unlock with P1 + P4). P3 has no other role.
+#if defined(PLATFORM_MD9600)
+#define FRONT_HOLD_MS   500U
+
+typedef enum
+{
+	FK_P1 = 0,
+	FK_P2,
+	FK_P3,
+	FK_P4,
+	FK_ALARM,
+	FK_NUM
+} frontKey_t;
+
+typedef enum
+{
+	FKS_IDLE = 0,
+	FKS_PENDING,   // down, a quick key if released soon
+	FKS_HELD,      // down, the upstream role (or nothing)
+	FKS_PASS       // P4 with P1: '*'
+} frontKeyState_t;
+
+static const uint16_t frontKeyBits[FK_NUM] = { FRONT_KEY_P1, FRONT_KEY_P2, FRONT_KEY_P3, FRONT_KEY_P4, FRONT_KEY_ALARM };
+static uint8_t frontKeyState[FK_NUM];
+static uint32_t frontKeySince[FK_NUM];
+static int8_t frontKeyTap = -1;
+
+static bool frontKeyHasRole(int k)
+{
+	return ((k == FK_P1) || (k == FK_P2) || (k == FK_ALARM));
+}
+
+uint16_t emcomFrontKeysFilter(uint16_t frontPanelButtons)
+{
+	uint32_t now = ticksGetMillis();
+
+	for (int k = 0; k < FK_NUM; k++)
+	{
+		bool down = ((frontPanelButtons & frontKeyBits[k]) != 0);
+
+		switch (frontKeyState[k])
+		{
+			case FKS_IDLE:
+				if (down)
+				{
+					frontKeySince[k] = now;
+					frontKeyState[k] = FKS_PENDING;
+
+					if ((k == FK_P4) && (frontKeyState[FK_P1] != FKS_IDLE))
+					{
+						frontKeyState[FK_P1] = FKS_HELD; // P1 + P4: SK2 + '*'
+						frontKeyState[k] = FKS_PASS;
+					}
+				}
+				break;
+
+			case FKS_PENDING:
+				if (down == false)
+				{
+					frontKeyTap = (int8_t)k;
+					frontKeyState[k] = FKS_IDLE;
+				}
+				else if ((now - frontKeySince[k]) >= FRONT_HOLD_MS)
+				{
+					frontKeyState[k] = FKS_HELD;
+				}
+				break;
+
+			default:
+				if (down == false)
+				{
+					frontKeyState[k] = FKS_IDLE;
+				}
+				break;
+		}
+
+		if (down && (((frontKeyState[k] == FKS_HELD) && frontKeyHasRole(k)) || (frontKeyState[k] == FKS_PASS)) == false)
+		{
+			frontPanelButtons &= ~frontKeyBits[k];
+		}
+	}
+
+	return frontPanelButtons;
+}
+
+void emcomFrontKeysOtherKey(uint16_t *frontPanelButtons)
+{
+	for (int k = 0; k < FK_NUM; k++)
+	{
+		if (frontKeyState[k] == FKS_PENDING)
+		{
+			frontKeyState[k] = FKS_HELD; // no quick key any more
+			if (frontKeyHasRole(k))
+			{
+				*frontPanelButtons |= frontKeyBits[k];
+			}
+		}
+	}
+}
+
+// Screens a quick key may leave for a tool: the channel / VFO screens, the menu and the tools
+static bool frontKeyToolAllowed(int menu)
+{
+	switch (menu)
+	{
+		case UI_CHANNEL_MODE:
+		case UI_VFO_MODE:
+		case MENU_MAIN_MENU:
+		case MENU_LAST_HEARD:
+		case MENU_RSSI_SCREEN:
+		case MENU_RADIO_INFOS:
+#if defined(HAS_GPS)
+		case MENU_GPS:
+#endif
+#if defined(HAS_FIELD_TOOLS_MENU)
+		case MENU_POSITION:
+		case MENU_PACE:
+		case MENU_COVERAGE:
+		case MENU_RADIO_CHECK:
+		case MENU_NET_CONTROL:
+		case MENU_WAYPOINTS:
+		case MENU_SKED:
+		case MENU_EVENT_LOG:
+#endif
+			return true;
+		default:
+			return false;
+	}
+}
+
+static bool frontKeyOpenTool(int menu)
+{
+	int current = menuSystemGetCurrentMenuNumber();
+
+	if (current == menu)
+	{
+		return true;
+	}
+	if (frontKeyToolAllowed(current) == false)
+	{
+		return false;
+	}
+	if ((current != UI_CHANNEL_MODE) && (current != UI_VFO_MODE))
+	{
+		menuSystemPopAllAndDisplayRootMenu();
+	}
+	menuSystemPushNewMenu(menu);
+	return true;
+}
+
+void emcomFrontKeysRun(void)
+{
+	int k = frontKeyTap;
+	int menu = menuSystemGetCurrentMenuNumber();
+	bool done = false;
+
+	if (k < 0)
+	{
+		return;
+	}
+	frontKeyTap = -1;
+
+	if ((menu == UI_CPS) || (menu == UI_HOTSPOT_MODE) || (menu == UI_POWER_OFF) || (menu == UI_SPLASH_SCREEN) ||
+			(menu == MENU_CALIBRATION))
+	{
+		return;
+	}
+
+	displayLightTrigger(true);
+
+	// SOS works whatever the screen and the locks (it asks for a second press anyway)
+	if (k == FK_ALARM)
+	{
+		emcomSosRequest();
+		return;
+	}
+
+	if (trxTransmissionEnabled || (menu == UI_TX_SCREEN))
+	{
+		return;
+	}
+
+	if (keypadLocked)
+	{
+		if (menu != UI_LOCK_SCREEN)
+		{
+			menuSystemPushNewMenu(UI_LOCK_SCREEN);
+		}
+		return;
+	}
+
+	switch (k)
+	{
+		case FK_P1:
+			blackoutToggle();
+			done = true;
+			break;
+#if defined(HAS_FIELD_TOOLS_MENU)
+		case FK_P2:
+			done = frontKeyOpenTool(MENU_POSITION);
+			break;
+		case FK_P3:
+			done = frontKeyOpenTool(MENU_RADIO_CHECK);
+			break;
+		case FK_P4:
+			if (frontKeyToolAllowed(menu))
+			{
+				paceActivateNext(); // beeps and tells the step (or that there is no plan)
+				done = true;
+			}
+			break;
+#endif
+		default:
+			break;
+	}
+
+	if (done == false)
+	{
+		soundSetMelody(MELODY_NACK_BEEP);
+	}
+}
+#endif // PLATFORM_MD9600
 
 #endif // HAS_EMCOM_UI && EMCOM_UI_MONO

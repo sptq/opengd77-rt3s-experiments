@@ -136,5 +136,15 @@ void emcomSosRequest(void);                        // SK1 + 9 / quickkey: confir
 bool emcomSosActive(void);
 void emcomSosTick(void);                           // main loop
 
+#if defined(EMCOM_UI_MONO) && defined(PLATFORM_MD9600)
+// MD-9600 front panel quick keys: a short press of P1 (blackout), P2 (position), P3 (radio check),
+// P4 (next PACE step) or ALARM (SOS, press twice) runs the action on its release; a key held for
+// half a second (or pressed together with another key) keeps its upstream role: P1 = SK2,
+// P2 = SK1, ALARM = ORANGE, P4 = '*' while P1 is down (front panel unlock P1 + P4).
+uint16_t emcomFrontKeysFilter(uint16_t frontPanelButtons); // main loop, after buttonsFrontPanelRead()
+void emcomFrontKeysOtherKey(uint16_t *frontPanelButtons);  // a key / knob event while a front key is down
+void emcomFrontKeysRun(void);                              // main loop: the action of a released front key
+#endif
+
 #endif
 #endif

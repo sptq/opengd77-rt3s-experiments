@@ -1236,8 +1236,17 @@ void applicationMainTask(void)
 			// Hack so that keypad is not read at all once a CPS transfer is initiated, as reading the mic keypad seems to cause delays which
 			// delay the CPS processing and cause and error to be sent to the CPS
 			frontPanelButtons = buttonsFrontPanelRead();
+#if defined(EMCOM_UI_MONO)
+			frontPanelButtons = emcomFrontKeysFilter(frontPanelButtons); // Fork: short presses of P1..P4 / ALARM are quick keys
+#endif
 			keyboardCheckKeyEvent(&keys, &key_event, frontPanelButtons); // Read keyboard state and event
 			usbRemoteKeyApply(&keys, &key_event); // Fork: remote key press over USB
+#if defined(EMCOM_UI_MONO)
+			if ((keys.key != 0) && (keys.event & (KEY_MOD_DOWN | KEY_MOD_PRESS)))
+			{
+				emcomFrontKeysOtherKey(&frontPanelButtons); // with another key, a front key keeps its upstream role
+			}
+#endif
 			// frontPanelButtons variable will have ALARM, P1 and P2 states cleared, as they will
 			// become ORANGE, SK2 and SK1 buttons, after calling buttonsCheckButtonsEvent()
 			buttonsCheckButtonsEvent(&buttons, &button_event, (keys.key != 0), uiDataGlobal.sk2latched, &frontPanelButtons); // Read button state and event
@@ -1827,6 +1836,10 @@ void applicationMainTask(void)
 				}
 			}
 		}
+
+#if defined(EMCOM_UI_MONO) && defined(PLATFORM_MD9600)
+		emcomFrontKeysRun(); // Fork: front panel quick keys (P1..P4, ALARM)
+#endif
 
 		ev.function = 0;
 		function_event = NO_EVENT;
