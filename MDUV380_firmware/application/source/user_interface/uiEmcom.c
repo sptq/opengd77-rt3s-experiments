@@ -786,7 +786,7 @@ void emcomRenderStatusBar(bool forceBatteryDisplay)
 		x += text(x, 2, buf, FONT_SIZE_1, fg, false) + 4;
 	}
 
-	if (currentChannelData->aprsConfigIndex != 0)
+	if (aprsBeaconingHasConfiguration())
 	{
 		bool beaconing = ((aprsBeaconingGetMode() != APRS_BEACONING_MODE_OFF) && (aprsBeaconingIsSuspended() == false));
 		textRaw(x, 2, "a", (beaconing ? FONT_SIZE_1_BOLD : FONT_SIZE_1), (isTx ? fg : (beaconing ? (colourStateRxHeader ? fg : pal->rx) : pal->mut)), false);
@@ -2673,9 +2673,6 @@ void emcomSosTick(void)
 	}
 
 	sosPauseShown = false;
-#if defined(I2S_APRS_RX)
-	i2sAprsRxStop(); // restarted by aprsRxTick() after the transmission
-#endif
 	sosSend();
 }
 
