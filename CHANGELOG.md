@@ -5,6 +5,10 @@ This is an independent fork maintained by **Marcin SP7TQ**, based on the
 upstream [OpenGD77](https://www.opengd77.com/) R20260131 source. Features
 marked *(untested)* build and pass host tests but still need on-air checking.
 
+## Unreleased
+
+* **Global APRS profile** (PR #52 by Flight3R, issue #31): *Options → APRS → Global* picks a codeplug APRS profile (it needs a TX frequency) that beacons from any channel or VFO, also those without an APRS profile; `Off` keeps the per-channel profiles. Messages and ACKs use the channel profile and fall back to the global one. PTT mode cannot be used with it (no APRS tails on voice channels); CTCSS / DCS and VOX locks still follow the channel's own profile. Automatic beacons that QSY wait while the current channel is busy and retry every second; a paused scan keeps its countdown. New language string: language pack version 9.
+
 ## R20260131-SP7TQ.9 — 2026-12-03
 
 * **APRS messages: edit a canned text before sending** (issue #44), as in DMR SMS: on the text list `GREEN` sends the canned text as it is, `►` opens it in the text editor first. After sending, the screen goes back to the messages with a `Sending to …` notification (the new message on top).

@@ -740,9 +740,12 @@ static void queueAck(const char *to, const char *msgId, uint32_t now)
 
 static aprsInfoTxResult_t sendInfo(const char *info)
 {
-	i2sAprsRxStop(); // restarted by aprsRxTick() once the transmission is over
-	state = APRS_RX_STATE_PAUSED;
-	return aprsSendInfoFrame(info);
+	aprsInfoTxResult_t result = aprsSendInfoFrame(info);
+	if ((result == APRS_INFO_TX_SENT) || (result == APRS_INFO_TX_CHANNEL_BUSY))
+	{
+		state = APRS_RX_STATE_PAUSED;
+	}
+	return result;
 }
 
 static void showTxError(aprsInfoTxResult_t res)
@@ -751,7 +754,7 @@ static void showTxError(aprsInfoTxResult_t res)
 	{
 		txErrorShown = true;
 		uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2500U,
-				((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no ch. config" : "APRS: TX not allowed"), true);
+				((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no config" : "APRS: TX not allowed"), true);
 		soundSetMelody(MELODY_ERROR_BEEP);
 	}
 }
