@@ -1509,6 +1509,8 @@ static void aprsMonBuildPrompt(bool header)
 		else
 		{
 			voicePromptsAppendString("TEXT");
+			voicePromptsAppendPrompt(PROMPT_SILENCE);
+			voicePromptsAppendString(aprsMonText); // a canned reply opened with RIGHT, as in DMR SMS
 		}
 		return;
 	}
