@@ -25,6 +25,7 @@
 #include "functions/voicePrompts.h"
 #include "interfaces/i2s.h"
 #include "user_interface/menuSystem.h"
+#include "user_interface/uiLocalisation.h"
 #if defined(HAS_GPS)
 #include "interfaces/gps.h"
 #endif
@@ -40,6 +41,7 @@
 #define LEVEL_WINDOW_MS         1000U
 #define NOTIFICATION_MS         2500U
 #define MSG_NOTIFICATION_MS     5000U
+#define STATION_SPEECH_MS       60000U // at most one new station said a minute
 #define ACK_DELAY_MS            2000U  // let the digipeaters finish first
 #define ACK_QUEUE_SIZE          2U
 #define MSG_RETRY_MS            30000U
@@ -288,6 +290,7 @@ static void stqcCallDone(const aprsRxStqcCall_t *call)
 	{
 		snprintf(buf, sizeof(buf), "STQC %s", text);
 		uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+		voicePromptsSayStringLater(buf, false); // Fork: spelled, once the call is over
 	}
 }
 
@@ -446,6 +449,11 @@ void aprsRxToggleBackground(void)
 	aprsRxSetBackground(!backgroundOn);
 	settingsSetOptionBit(BIT_APRS_RX_BACKGROUND, backgroundOn);
 	uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1500U, (backgroundOn ? "APRS RX: on" : "APRS RX: off"), false);
+	voicePromptsInit();
+	voicePromptsAppendLanguageString(currentLanguage->APRS);
+	voicePromptsAppendString("RX");
+	voicePromptsAppendLanguageString(backgroundOn ? currentLanguage->on : currentLanguage->off);
+	voicePromptsPlay();
 }
 
 uint32_t aprsRxGetGeneration(void)
@@ -473,13 +481,14 @@ bool aprsRxOwnPosition(double *lat, double *lon)
 }
 
 // Updates the station list from a received frame. Returns the station (or NULL).
-static aprsRxStation_t *stationUpdate(const aprsRxFrame_t *frame, uint32_t now, bool *hasPos)
+static aprsRxStation_t *stationUpdate(const aprsRxFrame_t *frame, uint32_t now, bool *hasPos, bool *isNew)
 {
 	aprsRxParsed_t p;
 	aprsRxPosition_t pos;
 	uint32_t i;
 
 	*hasPos = false;
+	*isNew = false;
 
 	if (aprsRxParse(frame, &p) == false)
 	{
@@ -502,7 +511,6 @@ static aprsRxStation_t *stationUpdate(const aprsRxFrame_t *frame, uint32_t now, 
 	}
 
 	aprsRxStation_t st;
-	bool isNew = false;
 
 	if (i < stationCount)
 	{
@@ -511,7 +519,7 @@ static aprsRxStation_t *stationUpdate(const aprsRxFrame_t *frame, uint32_t now, 
 	}
 	else
 	{
-		isNew = true;
+		*isNew = true;
 		memset(&st, 0, sizeof(st));
 		strcpy(st.name, pos.name);
 		st.courseDeg = st.speedKmh = -1;
@@ -543,7 +551,7 @@ static aprsRxStation_t *stationUpdate(const aprsRxFrame_t *frame, uint32_t now, 
 	stations[0] = st;
 
 #if defined(HAS_EVENT_LOG)
-	if (isNew)
+	if (*isNew)
 	{
 		double myLat, myLon;
 
@@ -562,8 +570,11 @@ static aprsRxStation_t *stationUpdate(const aprsRxFrame_t *frame, uint32_t now, 
 	return &stations[0];
 }
 
-static void notifyBackground(const aprsRxStation_t *st, bool hasPos)
+// Every frame is shown. Only a new station is said, and one a minute at most: a busy 144.800
+// would keep the radio talking, and a prompt pauses the capture (frames are lost meanwhile).
+static void notifyBackground(const aprsRxStation_t *st, bool hasPos, bool isNew, uint32_t now)
 {
+	static uint32_t stationSpeechMs = 0U;
 	char buf[SCREEN_LINE_BUFFER_SIZE];
 	int menu = menuSystemGetCurrentMenuNumber();
 	double myLat, myLon;
@@ -585,6 +596,11 @@ static void notifyBackground(const aprsRxStation_t *st, bool hasPos)
 	}
 
 	uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+	if (isNew && ((stationSpeechMs == 0U) || ((now - stationSpeechMs) >= STATION_SPEECH_MS)))
+	{
+		stationSpeechMs = (now ? now : 1U);
+		voicePromptsSayStringLater(buf, false);
+	}
 }
 
 // --- Messages --------------------------------------------------------------------
@@ -753,6 +769,7 @@ static void showTxError(aprsInfoTxResult_t res)
 		uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2500U,
 				((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no ch. config" : "APRS: TX not allowed"), true);
 		soundSetMelody(MELODY_ERROR_BEEP);
+		voicePromptsSayStringLater(((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no ch. config" : "APRS: TX not allowed"), true);
 	}
 }
 
@@ -792,6 +809,7 @@ static void handleMessage(const aprsRxFrame_t *frame, uint32_t now)
 #endif
 					uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
 					soundSetMelody(msg.isAck ? MELODY_ACK_BEEP : MELODY_NACK_BEEP);
+					voicePromptsSayStringLater(buf, true); // after the beep
 					break;
 				}
 			}
@@ -834,6 +852,7 @@ static void handleMessage(const aprsRxFrame_t *frame, uint32_t now)
 			eventLogAdd(EVENT_LOG_MSG_IN, "%s:%s", p.src, msg.text);
 #endif
 			soundSetMelody(MELODY_PRIVATE_CALL);
+			voicePromptsSayStringLater(buf, true); // after the melody, and after our ack has gone
 		}
 	}
 	else if ((strncmp(msg.addressee, "BLN", 3) == 0) && (msg.isAck == false) && (msg.isRej == false))
@@ -916,6 +935,7 @@ static void messagesTxTick(uint32_t now)
 		m->kind = APRS_MSG_OUT_FAILED;
 		uiNotificationShowKind(UI_ALERT_WARNING, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, "APRS msg: no ACK", false);
 		soundSetMelody(MELODY_NACK_BEEP);
+		voicePromptsSayStringLater("APRS msg: no ACK", true);
 		return;
 	}
 
@@ -968,6 +988,7 @@ static void dtmfBackgroundTick(void)
 				{
 					snprintf(buf, sizeof(buf), "DTMF %s", dtmfSequence);
 					uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+					voicePromptsSayStringLater(buf, false); // once the call is over
 				}
 				dtmfSequenceLen = 0U;
 			}
@@ -1063,11 +1084,12 @@ void aprsRxTick(void)
 		queueTail = ((tail + 1U) % QUEUE_SIZE);
 		generation++;
 
-		aprsRxStation_t *st = stationUpdate(f, now, &hasPos);
+		bool isNew;
+		aprsRxStation_t *st = stationUpdate(f, now, &hasPos, &isNew);
 
 		if (backgroundOn && (monitorOn == false))
 		{
-			notifyBackground(st, hasPos);
+			notifyBackground(st, hasPos, isNew, now);
 		}
 
 		handleMessage(f, now);

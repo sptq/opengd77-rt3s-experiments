@@ -1433,6 +1433,12 @@ void applicationMainTask(void)
 					keypadLocked = PTTLocked = true;
 					ticksTimerReset(&autolockTimer);
 					uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1000, currentLanguage->auto_lock, true);
+					if (voicePromptsIsPlaying() == false) // Fork: as the notification, spelled when not recorded
+					{
+						voicePromptsInit();
+						voicePromptsAppendLanguageString(currentLanguage->auto_lock);
+						voicePromptsPlay();
+					}
 				}
 			}
 		}

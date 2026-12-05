@@ -472,6 +472,7 @@ void dmrSmsTick(void)
 	eventLogAdd(EVENT_LOG_MSG_IN, "%u:%s", (unsigned)info.src, text);
 #endif
 	soundSetMelody(MELODY_PRIVATE_CALL);
+	voicePromptsSayStringLater(note, true); // Fork: spelled, after the melody
 }
 
 #if defined(HAS_DMR_SMS_TX)
