@@ -34,7 +34,11 @@
 #include "functions/blackout.h"
 #include "hardware/radioHardwareInterface.h"
 #include "functions/trx.h"
+#include "functions/ticks.h"
+#include "io/LEDs.h"
+#include "user_interface/menuSystem.h"
 #include <stdio.h>
+#include <string.h>
 
 const uint32_t VOICE_PROMPTS_DATA_MAGIC = 0x5056;//'VP'
 const uint32_t VOICE_PROMPTS_DATA_VERSION =
@@ -90,6 +94,30 @@ static VoicePromptsSequence_t voicePromptsCurrentSequence = // Fork: in the RAM,
 static __attribute__((section(".ccmram"))) uint32_t tableOfContents[VOICE_PROMPTS_TOC_SIZE];
 
 static bool temporaryOverride = false;
+
+// Fork: background speech (APRS messages and stations, DMR SMS, selcalls, sked, net, SOS). A prompt
+// mutes the received audio (FM and HR-C6000), pauses the APRS / DTMF / STQC capture and drops any
+// beep, so the text waits here: until the beep that goes with it has ended, nothing is received or
+// transmitted and the channel has been quiet for a while. A call or a transmission cuts it short:
+// an important text is then said again from the start, the others are dropped.
+#define BG_TEXT_SIZE              68U      // the longest notification: 4 lines of 16 characters
+#define BG_QUIET_MS               2500U    // after the last reception or transmission (an APRS ack goes 2 s after its message)
+#define BG_TIMEOUT_MS             30000U   // a station or a selcall: not said any later
+#define BG_IMPORTANT_TIMEOUT_MS   120000U  // a message, an ack, an error, a reminder
+#define BG_IMPORTANT_TRIES        3U
+
+static struct
+{
+	char     text[BG_TEXT_SIZE];
+	uint32_t queuedMs;
+	uint32_t lastBusyMs;
+	uint8_t  tries;
+	bool     important;
+	bool     waiting;  // text not said yet
+	bool     speaking; // the prompt that plays is this text
+} bg;
+
+static void backgroundTick(void);
 
 void voicePromptsCacheInit(void)
 {
@@ -215,6 +243,7 @@ void voicePromptsTick(void)
 
 				if (wavbuffer_count == 0)
 				{
+					bg.speaking = false; // Fork: said to the end
 					voicePromptsTerminateOptionalTail(true);
 				}
 			}
@@ -232,6 +261,8 @@ void voicePromptsTick(void)
 			}
 		}
 	}
+
+	backgroundTick(); // Fork
 }
 
 void voicePromptsTerminate(void)
@@ -246,6 +277,8 @@ void voicePromptsTerminateNoTail(void)
 
 void voicePromptsInit(void)
 {
+	bg.speaking = false; // Fork: another prompt (a key, a screen) replaces the background text
+
 	if (blackoutActive()) // Fork: blackout, nothing plays; an empty sequence so nothing stale is kept
 	{
 		if (voicePromptIsActive == false)
@@ -383,14 +416,106 @@ void voicePromptsSayString(const char *text)
 	voicePromptsPlay();
 }
 
-// A background event (APRS message, decoded DTMF, ...): only when no prompt is playing and the
-// radio is not transmitting, so it never cuts a prompt short
-void voicePromptsSayStringWhenIdle(const char *text)
+// A background event (APRS message, decoded DTMF, ...): said by backgroundTick() when its turn
+// comes. Only one text waits: a newer one replaces it (an important one is added to an important
+// one, while it fits), and a station or a selcall never replaces an important one.
+void voicePromptsSayStringLater(const char *text, bool important)
 {
-	if ((voicePromptsIsPlaying() == false) && (trxTransmissionEnabled == false))
+	if ((nonVolatileSettings.audioPromptMode < AUDIO_PROMPT_MODE_VOICE_THRESHOLD) || blackoutActive())
 	{
-		voicePromptsSayString(text);
+		return;
 	}
+
+	if (bg.important && (bg.waiting || bg.speaking))
+	{
+		if (important == false)
+		{
+			return;
+		}
+
+		size_t len = strlen(bg.text);
+
+		if (bg.waiting && ((len + 1U + strlen(text)) < sizeof(bg.text)))
+		{
+			snprintf(&bg.text[len], (sizeof(bg.text) - len), " %s", text); // a space is a pause
+			return;
+		}
+	}
+
+	snprintf(bg.text, sizeof(bg.text), "%s", text);
+	bg.important = important;
+	bg.tries = 0U;
+	bg.queuedMs = ticksGetMillis();
+	bg.waiting = true;
+}
+
+// Something is received (FM: the squelch is open, whatever the CTCSS; DMR: a call is heard)
+// or transmitted. Cheap, it runs on every main loop pass.
+static bool backgroundChannelBusy(void)
+{
+	return (trxTransmissionEnabled || (menuSystemGetCurrentMenuNumber() == UI_TX_SCREEN) ||
+			((audioAmpGetStatus() & AUDIO_AMP_CHANNEL_RF) != 0) ||
+			((trxGetMode() == RADIO_MODE_ANALOG) && (LedRead(LED_GREEN) != 0)));
+}
+
+static void backgroundTick(void)
+{
+	uint32_t now = ticksGetMillis();
+	bool busy = backgroundChannelBusy();
+
+	if (busy)
+	{
+		bg.lastBusyMs = now;
+	}
+
+	if (bg.speaking)
+	{
+		if (busy && voicePromptIsActive)
+		{
+			voicePromptsTerminateNoTail(); // a call or a transmission comes first; the FM audio is back at once
+		}
+
+		if (voicePromptIsActive == false)
+		{
+			// Cut short. By a reception or a transmission (PTT, an APRS ack): an important text is
+			// said again later, from the start. By a key or a beep: dropped.
+			bg.speaking = false;
+			if (busy && bg.important && (bg.waiting == false) && (bg.tries < BG_IMPORTANT_TRIES))
+			{
+				bg.waiting = true;
+			}
+		}
+	}
+
+	if (bg.waiting == false)
+	{
+		return;
+	}
+
+	if ((nonVolatileSettings.audioPromptMode < AUDIO_PROMPT_MODE_VOICE_THRESHOLD) || blackoutActive() ||
+			((now - bg.queuedMs) >= (bg.important ? BG_IMPORTANT_TIMEOUT_MS : BG_TIMEOUT_MS)))
+	{
+		bg.waiting = false; // stale
+		return;
+	}
+
+	// after the beep, after any other prompt, and once the channel has been quiet for a while
+	if (busy || ((now - bg.lastBusyMs) < BG_QUIET_MS) || voicePromptsIsPlaying() || soundMelodyIsPlaying())
+	{
+		return;
+	}
+
+	// Last, a fresh noise reading: a carrier under the squelch hysteresis. Then the quiet time again.
+	if ((trxGetMode() == RADIO_MODE_ANALOG) && trxCarrierDetected(RADIO_DEVICE_PRIMARY))
+	{
+		bg.lastBusyMs = now;
+		return;
+	}
+
+	bg.waiting = false;
+	bg.tries++;
+	voicePromptsSayString(bg.text);
+	bg.speaking = voicePromptIsActive;
 }
 
 // "0.85", "12.3", "123" + kilometres

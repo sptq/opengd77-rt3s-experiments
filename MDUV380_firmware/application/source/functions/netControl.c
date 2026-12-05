@@ -274,7 +274,7 @@ void netTick(void)
 				snprintf(msg, sizeof(msg), "QUIET %s", call);
 				soundSetMelody(MELODY_NACK_BEEP);
 				uiNotificationShowKind(UI_ALERT_WARNING, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 3000U, msg, true);
-				voicePromptsSayStringWhenIdle(msg);
+				voicePromptsSayStringLater(msg, true); // after the beep
 			}
 		}
 	}

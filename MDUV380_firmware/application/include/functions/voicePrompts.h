@@ -103,7 +103,7 @@ void voicePromptsAppendInteger(int32_t value); // Append a signed integer
 void voicePromptsAppendLanguageString(const char *);//Append a text from the current language e.g. &currentLanguage->battery
 // Fork: helpers for the fork screens
 void voicePromptsSayString(const char *text);// Init, append (spelled where there is no recording), play
-void voicePromptsSayStringWhenIdle(const char *text);// The same for background events: only when nothing plays and no TX
+void voicePromptsSayStringLater(const char *text, bool important);// Background events: after their beep, when nothing plays, is received or transmitted
 void voicePromptsAppendDistanceKm(double km);// "12.3" kilometres
 void voicePromptsAppendAge(uint32_t seconds);// how long ago: seconds / minutes / hours
 void voicePromptsPlay(void);// Starts prompt playback

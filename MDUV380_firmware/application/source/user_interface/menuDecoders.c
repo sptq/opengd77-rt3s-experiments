@@ -304,9 +304,10 @@ static void decUpdate(uint32_t now)
 
 // --- Voice prompts, on entry, '#' and SK1 only: a prompt pauses the decoders (the audio
 // path), so new text is not said while it is received. Spelled where there is no recording.
+// Not on entry after a transmission: it would talk after every over, when the other station answers.
 #define DEC_VOICE_CHARS   60U // the end of the decoded text
 
-static void decAnnounce(bool header)
+static void decAnnounce(bool header, bool onEntry)
 {
 	static const char *titles[] = { "DTMF", "CW", "STQC" };
 	uint32_t now = ticksGetMillis();
@@ -360,7 +361,15 @@ static void decAnnounce(bool header)
 			voicePromptsAppendString("WPM");
 		}
 	}
-	voicePromptsPlay();
+
+	if (onEntry)
+	{
+		promptsPlayNotAfterTx();
+	}
+	else
+	{
+		voicePromptsPlay();
+	}
 }
 
 // Also called when the screen is left by a long RED or a jump to the main screen
@@ -379,7 +388,7 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 		aprsRxSetMonitor(true);
 		decLastDraw = 0;
 		decDraw();
-		decAnnounce(true);
+		decAnnounce(true, true);
 		return MENU_STATUS_SUCCESS;
 	}
 
@@ -395,7 +404,7 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 			}
 			else
 			{
-				decAnnounce(false);
+				decAnnounce(false, false);
 			}
 			return MENU_STATUS_SUCCESS;
 		}
@@ -420,7 +429,7 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 			{
 				decView = (decView + 1) % DEC_VIEW_MAX;
 				decLastDraw = 0;
-				decAnnounce(true);
+				decAnnounce(true, false);
 			}
 			else if (KEYCHECK_SHORTUP(ev->keys, KEY_0))
 			{
@@ -433,7 +442,7 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 					aprsRxToneTextClear();
 				}
 				decLastDraw = 0;
-				decAnnounce(false);
+				decAnnounce(false, false);
 			}
 		}
 	}

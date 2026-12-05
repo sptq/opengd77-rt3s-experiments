@@ -351,9 +351,13 @@ is a short pause. The v9 voice packs work unchanged.
   Radio check says each new report by itself after the over.
 * A prompt pauses the APRS / DTMF / CW / SSTV decoders and mutes the FM
   receive audio while it plays (the audio path is shared). So Decoders and
-  SSTV never talk while they decode, and a background notification is said
-  only when no other prompt plays and the radio is not transmitting. `SK1`
-  cuts a long one (a spelled APRS message can take half a minute) short.
+  SSTV never talk while they decode or when they come back after a
+  transmission. A background notification waits for its beep, for any
+  other prompt and for a quiet channel (nothing received or transmitted for
+  2.5 s); a call or a transmission cuts it short, and a message, an ACK or
+  an alert is then said again. Of the stations heard in the background only
+  a new one is said, one a minute at most. `SK1` cuts a long prompt (a
+  spelled APRS message can take half a minute) short.
 * After a background notification `SK1` repeats that notification.
 * Nothing is said during blackout (`SK1+5`).
 
