@@ -188,16 +188,15 @@ typedef enum
 #define RADIO_BANDS_TOTAL_NUM_SQUELCH 3
 #endif
 
+#if !defined(PLATFORM_RD5R) && !defined(PLATFORM_MD9600)
+#define HAS_GLOBAL_SQUELCH
+#endif
+
 typedef struct
 {
 	uint32_t   lat; // fixed point encoded as 1 sign bit, 8 bits integer, 23 bits as decimal
 	uint32_t   lon; // fixed point encoded as 1 sign bit, 8 bits integer, 23 bits as decimal
 } settingsLocation_t;
-
-// Fork: Options > Radio > Global SQL keeps its byte in UNUSED_1, which RD5R and MD-9600 use for channel indexes
-#if !(defined(PLATFORM_RD5R) || defined(PLATFORM_MD9600))
-#define HAS_GLOBAL_SQUELCH
-#endif
 
 typedef struct
 {
@@ -220,13 +219,13 @@ typedef struct
 	int16_t				currentZone;
 	uint16_t			userPower;
 	uint16_t			tsManualOverride;
-#if (defined(PLATFORM_RD5R) || defined(PLATFORM_MD9600))
-	int16_t				currentChannelIndexInZone;
-	int16_t				currentChannelIndexInAllZone;
-#else // These two has to be used on any platform but RD5R and MD-9600
+#if defined(HAS_GLOBAL_SQUELCH)
 	uint8_t				globalSquelch; // Fork: 0 = off, 1..21 (0..100%) = shared FM and DMR squelch (was the low byte of UNUSED_1)
 	uint8_t				UNUSED_1;
 	int16_t				UNUSED_2;
+#else
+	int16_t				currentChannelIndexInZone;
+	int16_t				currentChannelIndexInAllZone;
 #endif
 	uint16_t			aprsBeaconingSettingsPart2;
 	uint8_t				txPowerLevel;

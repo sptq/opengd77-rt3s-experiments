@@ -453,13 +453,13 @@ bool settingsRestoreDefaultSettings(void)
 
 	nonVolatileSettings.lastTalkerOnScreenTimer = 0U;
 
-#if defined(PLATFORM_RD5R)
-	nonVolatileSettings.currentChannelIndexInZone = 0;
-	nonVolatileSettings.currentChannelIndexInAllZone = 1;
-#else // These two has to be used on any platform but RD5R and MD-9600
+#if defined(HAS_GLOBAL_SQUELCH)
 	nonVolatileSettings.globalSquelch = 0U; // Fork: squelch per channel
 	nonVolatileSettings.UNUSED_1 = 0;
 	nonVolatileSettings.UNUSED_2 = 0;
+#else
+	nonVolatileSettings.currentChannelIndexInZone = 0;
+	nonVolatileSettings.currentChannelIndexInAllZone = 1;
 #endif
 
 #if !defined(PLATFORM_GD77S)

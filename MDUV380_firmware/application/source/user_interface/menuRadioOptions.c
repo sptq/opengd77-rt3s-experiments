@@ -73,7 +73,6 @@ static bool isBandSquelchLocked(int item)
 	return (nonVolatileSettings.globalSquelch != 0U) &&
 			(item >= RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_VHF) && (item <= RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_UHF);
 #else
-	(void)item;
 	return false;
 #endif
 }
