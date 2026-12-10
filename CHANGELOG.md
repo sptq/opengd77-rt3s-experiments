@@ -10,6 +10,7 @@ marked *(untested)* build and pass host tests but still need on-air checking.
 **Flash the new language pack** (`OpenGD77_Languages.zip`, version 10) together with this firmware to use the translated Global SQL label.
 
 * **Global squelch.** *Options → Radio → Global SQL* gives FM reception and DMR carrier detection one squelch level that survives channel changes and power off. Turning it on copies the current FM level or the band default in DMR. Adjusting the global level in FM also overwrites the saved band defaults. With *Global SQL* off, FM uses the channel or VFO setting and DMR uses the saved band default. After upgrading, reassign saved Radio options quickkeys from the VHF squelch entry onward. *(Untested on the radio.)*
+* **Fix: long APRS messages cut after 67 characters.** Received messages and bulletins (weather warnings are often longer than the 67 characters of APRS 1.0.1) are now kept up to 127 characters, and the message view wraps all of it.
 
 ## R20260131-SP7TQ.10 — 2026-12-08
 
