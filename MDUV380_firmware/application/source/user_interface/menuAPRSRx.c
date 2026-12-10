@@ -1348,6 +1348,14 @@ static void monoTitle(const char *title, const aprsRxStatus_t *st, const char *c
 	{
 		snprintf(right, sizeof(right), "MSG %u", (unsigned)unread);
 	}
+	else if (aprsBeaconingWaitReason() != APRS_BEACON_WAIT_NONE)
+	{
+		// an automatic beacon is held: why (the full word when the title leaves room)
+		const char *why = aprsBeaconingWaitText(aprsBeaconingWaitReason());
+		bool room = (((strlen(title) + strlen(why) + 5U) * 6U) <= DISPLAY_SIZE_X);
+
+		snprintf(right, sizeof(right), (room ? "BCN %s" : "%s"), why);
+	}
 
 	emcomUiTitle(title, (right[0] ? right : NULL));
 

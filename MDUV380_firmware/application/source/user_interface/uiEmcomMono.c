@@ -5,7 +5,7 @@
  *
  *   0..8    status bar (inverse): state / mode, power, time slot ; lock, GPS satellites, supply
  *   10      zone (or VFO) | n/m
- *   19..34  channel name (8x16), or the VFO frequency, or the DMR talk group
+ *   19..34  channel name (8x16, also in DMR), or the VFO frequency
  *   36      frequency, offset, tone / TA
  *   45      dotted divider
  *   47      last heard / tones / RX level bar
@@ -911,17 +911,15 @@ static void drawMain(const emcomMainInfo_t *info, emcomState_t st)
 			big[0] = 0;
 		}
 		snprintf(line1, sizeof(line1), "%s", (info->zoneName ? info->zoneName : ""));
-		if (digital)
+		// the channel name, in DMR too (the talk group is on the frequency row); a channel without a name: the TG
+		codeplugUtilConvertBufToString(currentChannelData->name, line2, 16);
+		if (digital && (line2[0] == 0))
 		{
 			uint32_t id;
 			char name[24];
 
 			contactName(name, sizeof(name), &id);
 			snprintf(line2, sizeof(line2), "%s %u", (((id >> 24) == PC_CALL_FLAG) ? "PC" : "TG"), (unsigned)(id & 0xFFFFFF));
-		}
-		else
-		{
-			codeplugUtilConvertBufToString(currentChannelData->name, line2, 16);
 		}
 		if (big[0])
 		{
