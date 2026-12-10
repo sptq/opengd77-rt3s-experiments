@@ -5,6 +5,23 @@ This is an independent fork maintained by **Marcin SP7TQ**, based on the
 upstream [OpenGD77](https://www.opengd77.com/) R20260131 source. Features
 marked *(untested)* build and pass host tests but still need on-air checking.
 
+## Unreleased
+
+* **Voice prompts on the fork screens.** With *Options → Sound → Prompt* set to *Voice* / *Voice L2* / *Voice L3*, the fork screens now talk like the stock ones: the screen name and the selected item when the screen opens, the new item on `UP` / `DOWN`, the result of a key, and `SK1` repeats the last prompt (`SK1` while it plays stops it). Whatever the voice pack has no recording for (callsigns, names, message texts, words such as `NO GPS FIX`) is spelled letter by letter. Tested on an MD-UV390 Plus 10 W.
+  * **Event log**: time, type and text of the entry; `list empty`; clearing (`0`, then `GREEN`); `#` says whether recording is on or off.
+  * **APRS RX**: the view (frames, stations, radar, messages) and the selected item. Station: name, distance, bearing, speed, how long ago. Message: in / out, callsign, state (`WAIT`, `ACK`, `REJ`, `NO ACK`, `NOT SENT`) and text. Also the raw frame (TNC2), the reply menu, the recipient and the text being typed.
+  * **DMR SMS**: the list and the whole message, the recipient (ID digit by digit, private / group, name), the text choice, editing and the send result. Nothing is said while the message is being transmitted.
+  * **Position**: `UP` / `DOWN` step through the lines MGRS, UTM, degrees, locator with altitude, GPS fix, sun, waypoint; `SK1` reads fresh values; `*` says `WPT SET`.
+  * **Radio check**: each new report after an over is said by itself (`5 BY 9 OK`, FM / DMR, length, average and peak level, time); `UP` / `DOWN` reads the older reports.
+  * **PACE**: slot, channel name, frequency, mode and `on` for the slot the radio is on (or `EMPTY` / `CHANNEL DELETED`); store, clear, switch errors.
+  * **Net control**: stopped / running, time, number of stations checked in, the selected station (call, how long ago, `IN` / `QUIET`); each logged QSO; the quiet limit.
+  * **Sked**: the next sked with its countdown (or `NO CLOCK`), each slot (time, on / off, duration, tune), delete confirmation, and the field and its value while editing.
+  * **Waypoints**: number, name, `TARGET`, distance and bearing (or `HERE`, `NO GPS FIX`), rename, keypad entry, delete confirmation. The keypad editor on the *GPS* waypoint page says every digit and the field.
+  * **Coverage**: state (`REC` / `NO FIX` / `STOP` / `FULL`), level in dBm and S units, number of points, interval, session min / max; `SK1` reads fresh values.
+  * **Decoders** and **SSTV**: the decoder (DTMF / CW / STQC with the last text or call, CW speed) or the picture state (mode, rows, saved), only on entry (not when the screen comes back after a transmission), on a key and on `SK1`. A prompt pauses the decoders, so nothing is said while a signal is being decoded; SSTV says when a picture is done.
+  * **Notifications**: incoming APRS message (sender and text), ACK / REJ / no ACK, new stations (one a minute at most), DTMF and STQC with background RX, incoming DMR SMS, sked alerts, net control `QUIET`, SOS on / off / paused, `BLACKOUT OFF`, auto lock (at once on a quiet channel, else spelled after the call), APRS RX on / off (`SK1+4`), smart beaconing preset, storage reset. A prompt mutes the receive audio (FM and DMR) and pauses the decoders, so a notification from the background waits: after its beep, after any other prompt, and until nothing has been received or transmitted for 2.5 s. A call or a transmission (`PTT`, the automatic APRS ACK) cuts it short; a message, an ACK or an alert is then said again from the start (3 times at most, for 2 minutes), a station or a selcall is dropped.
+* **Voice prompts: accented letters are spelled** as their base letter (`ą` → A, `ł` → L, `ó` → O, also the other letters of the font) instead of being left out. Menu and option names that the installed voice pack has no recording for are spelled too, and long texts (a whole 140 character SMS) are read to the end.
+
 ## R20260131-SP7TQ.11 — 2026-12-10
 
 **Flash the new language pack** (`OpenGD77_Languages.zip`, version 10) together with this firmware; the radio does not load older packs.

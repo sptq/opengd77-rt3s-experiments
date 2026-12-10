@@ -33,6 +33,8 @@ And more, all decoded by the radio itself from the FM audio:
 * **EMCOM event log** — every TX, FM reception, DMR call, new APRS station, APRS
   message, DTMF sequence, SOS and SSTV picture with its UTC time, kept in flash
   across power cycles (2048 entries), on the radio and exported as CSV.
+* **Voice prompts on every fork screen** — names, callsigns and message texts
+  without a recording are spelled letter by letter.
 * **GPS track log to GPX**, **screenshots** over USB, quickkeys, Polish translation
   and a Polish how-to ([`PLANS/rt3s_instrukcja_pl.md`](PLANS/rt3s_instrukcja_pl.md)).
 
@@ -328,6 +330,37 @@ plugged in or removed. Not on the classic main screen (no room in the header).
 ![Blackout](docs/screens/field_blackout.png)
 
 ![Battery time left](docs/screens/field_battery.png)
+
+### Voice prompts — *Options → Sound → Prompt: Voice / Voice L2 / Voice L3*
+
+The fork screens talk like the stock OpenGD77 ones, so the radio can be used
+without looking at it: the screen name and the selected item when a screen
+opens, the new item on `UP` / `DOWN`, the result of a key (stored, cleared,
+error, ...), and `SK1` repeats the last prompt (`SK1` while it plays stops
+it). This covers Event log, APRS RX, DMR SMS, Position, Radio check, PACE,
+Net control, Sked, Waypoints, Coverage, Decoders, SSTV and the waypoint
+keypad on the GPS page, and the fork notifications (incoming APRS messages
+and SMS, ACKs, sked alerts, SOS, ...).
+
+Whatever the voice pack has no recording for is spelled letter by letter:
+callsigns, names, message texts, words such as `NO GPS FIX`, and menu names
+the installed voice pack does not have. Accented letters are spelled as
+their base letter (`ł` → L). Punctuation without a recording (`/ : , ? @`)
+is a short pause. The v9 voice packs work unchanged.
+
+* Live screens (Position, Coverage, Decoders, SSTV) read fresh values on `SK1`.
+  Radio check says each new report by itself after the over.
+* A prompt pauses the APRS / DTMF / CW / SSTV decoders and mutes the FM
+  receive audio while it plays (the audio path is shared). So Decoders and
+  SSTV never talk while they decode or when they come back after a
+  transmission. A background notification waits for its beep, for any
+  other prompt and for a quiet channel (nothing received or transmitted for
+  2.5 s); a call or a transmission cuts it short, and a message, an ACK or
+  an alert is then said again. Of the stations heard in the background only
+  a new one is said, one a minute at most. `SK1` cuts a long prompt (a
+  spelled APRS message can take half a minute) short.
+* After a background notification `SK1` repeats that notification.
+* Nothing is said during blackout (`SK1+5`).
 
 ### Event log — *main menu → Event log*
 
