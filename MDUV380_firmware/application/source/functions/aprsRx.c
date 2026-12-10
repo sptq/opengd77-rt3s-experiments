@@ -787,11 +787,12 @@ static void showTxError(aprsInfoTxResult_t res)
 {
 	if (txErrorShown == false)
 	{
+		const char *msg = ((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no config" : "APRS: TX not allowed");
+
 		txErrorShown = true;
-		uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2500U,
-				((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no config" : "APRS: TX not allowed"), true);
+		uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2500U, msg, true);
 		soundSetMelody(MELODY_ERROR_BEEP);
-		voicePromptsSayStringLater(((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no ch. config" : "APRS: TX not allowed"), true);
+		voicePromptsSayStringLater(msg, true); // Fork: the same text, after the beep
 	}
 }
 

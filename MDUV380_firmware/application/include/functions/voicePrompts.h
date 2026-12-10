@@ -104,6 +104,7 @@ void voicePromptsAppendLanguageString(const char *);//Append a text from the cur
 // Fork: helpers for the fork screens
 void voicePromptsSayString(const char *text);// Init, append (spelled where there is no recording), play
 void voicePromptsSayStringLater(const char *text, bool important);// Background events: after their beep, when nothing plays, is received or transmitted
+bool voicePromptsChannelBusy(void);// Something is received (FM squelch open, a DMR call) or transmitted: a prompt now would mute it
 void voicePromptsAppendDistanceKm(double km);// "12.3" kilometres
 void voicePromptsAppendAge(uint32_t seconds);// how long ago: seconds / minutes / hours
 void voicePromptsPlay(void);// Starts prompt playback

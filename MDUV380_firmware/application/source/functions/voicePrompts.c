@@ -451,7 +451,7 @@ void voicePromptsSayStringLater(const char *text, bool important)
 
 // Something is received (FM: the squelch is open, whatever the CTCSS; DMR: a call is heard)
 // or transmitted. Cheap, it runs on every main loop pass.
-static bool backgroundChannelBusy(void)
+bool voicePromptsChannelBusy(void)
 {
 	return (trxTransmissionEnabled || (menuSystemGetCurrentMenuNumber() == UI_TX_SCREEN) ||
 			((audioAmpGetStatus() & AUDIO_AMP_CHANNEL_RF) != 0) ||
@@ -461,7 +461,7 @@ static bool backgroundChannelBusy(void)
 static void backgroundTick(void)
 {
 	uint32_t now = ticksGetMillis();
-	bool busy = backgroundChannelBusy();
+	bool busy = voicePromptsChannelBusy();
 
 	if (busy)
 	{
