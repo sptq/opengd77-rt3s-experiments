@@ -42,6 +42,7 @@
 #define APRS_BEACON_INITIAL_INTERVAL_MIN      0U
 #define APRS_BEACON_INITIAL_INTERVAL_DEFAULT  2U
 #define APRS_BEACON_INITIAL_INTERVAL_MAX      9U
+#define APRS_GLOBAL_CONFIG_MAX                8U
 
 #define APRS_SMART_BEACON_SLOW_RATE_MIN       1U
 #define APRS_SMART_BEACON_SLOW_RATE_DEFAULT  30U
@@ -142,6 +143,7 @@ typedef struct
 	uint8_t                      messageInterval; // 3 .. 30 /// 4 bits
 #endif
 	uint8_t                      power; // 0..11 /// 4 bits
+	uint8_t                      globalConfigIndex; // 0: channel profile, 1..8: global codeplug profile
 	aprsSmartBeaconingSettings_t smart;
 } aprsBeaconingSettings_t;
 
@@ -172,23 +174,39 @@ aprsBeaconingMode_t aprsBeaconingGetMode(void);
 bool aprsBeaconingSendBeacon(bool fromSatScreen, bool forcedManualBeaconing);
 bool aprsBeaconingIsTransmitting(void);
 
+// Fork: why an automatic beacon (Auto / Smart) is not going out, for the APRS screens and the event log
+typedef enum
+{
+	APRS_BEACON_WAIT_NONE = 0,   // nothing holds it (or beaconing is not automatic)
+	APRS_BEACON_WAIT_SUSPENDED,  // beaconing switched off with the toggle key
+	APRS_BEACON_WAIT_CONFIG,     // no usable APRS profile on this channel / global profile
+	APRS_BEACON_WAIT_SCAN,       // scan or dual watch with a channel profile
+	APRS_BEACON_WAIT_POSITION,   // no position (GPS without a fix, no saved location)
+	APRS_BEACON_WAIT_NO_TX,      // TX inhibit, RX only channel, out of band
+	APRS_BEACON_WAIT_BUSY        // the channel is busy (squelch open, DMR traffic)
+} aprsBeaconWait_t;
+
+aprsBeaconWait_t aprsBeaconingWaitReason(void);
+const char *aprsBeaconingWaitText(aprsBeaconWait_t reason); // short, e.g. "BUSY"
+
 // Fork: APRS messaging
 typedef enum
 {
 	APRS_INFO_TX_SENT = 0,
 	APRS_INFO_TX_BUSY,          // already transmitting / scanning, try later
 	APRS_INFO_TX_CHANNEL_BUSY,  // the channel stayed busy
-	APRS_INFO_TX_NO_CONFIG,     // no APRS configuration on the channel / VFO
+	APRS_INFO_TX_NO_CONFIG,     // no usable channel / VFO or global APRS configuration
 	APRS_INFO_TX_NOT_ALLOWED    // TX inhibit, RX only, out of band, DMR without APRS QSY
 } aprsInfoTxResult_t;
-bool aprsGetOwnCallsign(char *buf, size_t size); // false when the channel has no APRS configuration
+bool aprsGetOwnCallsign(char *buf, size_t size); // true with a callsign and an info frame profile
 #define APRS_COMMENT_MAX_LEN  23U // codeplug comment[24], NUL padded
-bool aprsChannelCommentGet(char *buf, size_t size); // false when the channel has no APRS configuration
-bool aprsChannelCommentSet(const char *text);       // written to the codeplug; false: no configuration / busy
+bool aprsBeaconingCommentGet(char *buf, size_t size); // false when the active beacon profile cannot be read
+bool aprsBeaconingCommentSet(const char *text);       // writes the active beacon profile to the codeplug
 aprsInfoTxResult_t aprsSendInfoFrame(const char *info);
-bool aprsBeaconingForcedManualBeaconingTriggered(void);
 bool aprsBeaconingOnDifferentFrequency(void);
 bool aprsBeaconingHasSatelliteConfiguration(void);
+bool aprsBeaconingHasConfiguration(void);
+bool aprsBeaconingUsesGlobalConfiguration(void);
 
 #else //PLATFORM_GD77S
 
@@ -197,6 +215,8 @@ bool aprsBeaconingHasSatelliteConfiguration(void);
 #define aprsBeaconingResetTimers() do {} while(0)
 #define aprsBeaconingSetCurrentLocation(lat, lon) do {} while(0)
 #define aprsBeaconingIsTransmitting()  (false)
+#define aprsBeaconingHasConfiguration() (false)
+#define aprsBeaconingUsesGlobalConfiguration() (false)
 
 #endif // PLATFORM_GD77S
 
