@@ -144,6 +144,8 @@ typedef enum
 	BIT_UI_EMCOM_CONTRAST           = (SETTINGS_BITS_BANK_0 | (1 << 10)), // Fork: EMCOM contrast style (was unused)
 #if defined(PLATFORM_MD9600)
 	BIT_SPEAKER_CLICK_SUPPRESS      = (SETTINGS_BITS_BANK_0 | (1 << 11)),
+#elif defined(HAS_SOFT_VOLUME)
+	BIT_VOLUME_LOCK_OFF             = (SETTINGS_BITS_BANK_0 | (1 << 11)), // Fork: the keypad lock leaves the volume knob working (bit unused without the MD-9600 click suppress), issue #53
 #endif
 	BIT_DMR_CRC_IGNORED             = (SETTINGS_BITS_BANK_0 | (1 << 12)),
 	BIT_APO_WITH_RF                 = (SETTINGS_BITS_BANK_0 | (1 << 13)),
@@ -192,6 +194,11 @@ typedef struct
 	uint32_t   lon; // fixed point encoded as 1 sign bit, 8 bits integer, 23 bits as decimal
 } settingsLocation_t;
 
+// Fork: Options > Radio > Global SQL keeps its byte in UNUSED_1, which RD5R and MD-9600 use for channel indexes
+#if !(defined(PLATFORM_RD5R) || defined(PLATFORM_MD9600))
+#define HAS_GLOBAL_SQUELCH
+#endif
+
 typedef struct
 {
 	uint32_t 			magicNumber;
@@ -217,7 +224,8 @@ typedef struct
 	int16_t				currentChannelIndexInZone;
 	int16_t				currentChannelIndexInAllZone;
 #else // These two has to be used on any platform but RD5R and MD-9600
-	int16_t				UNUSED_1;
+	uint8_t				globalSquelch; // Fork: 0 = off, 1..21 (0..100%) = shared FM and DMR squelch (was the low byte of UNUSED_1)
+	uint8_t				UNUSED_1;
 	int16_t				UNUSED_2;
 #endif
 	uint16_t			aprsBeaconingSettingsPart2;

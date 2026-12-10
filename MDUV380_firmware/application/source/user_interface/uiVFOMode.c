@@ -300,7 +300,7 @@ menuStatus_t uiVFOMode(uiEvent_t *ev, bool isFirstRun)
 
 #if ! defined(PLATFORM_GD77S)
 		// Don't go any further while APRS is beaconing
-		if (aprsBeaconingForcedManualBeaconingTriggered() && aprsBeaconingIsTransmitting())
+		if (aprsBeaconingIsTransmitting())
 		{
 			return menuVFOExitStatus;
 		}
@@ -1991,15 +1991,7 @@ static void handleEvent(uiEvent_t *ev)
 							}
 							else
 							{
-								if(currentChannelData->sql == 0) //If we were using default squelch level
-								{
-									currentChannelData->sql = nonVolatileSettings.squelchDefaults[currentRadioDevice->trxCurrentBand[TRX_RX_FREQ_BAND]];//start the adjustment from that point.
-								}
-
-								if (currentChannelData->sql < CODEPLUG_MAX_VARIABLE_SQUELCH)
-								{
-									currentChannelData->sql++;
-								}
+								trxStepAnalogSquelch(+1); // Fork: the global squelch when it is on
 
 								announceItem(PROMPT_SQUENCE_SQUELCH,PROMPT_THRESHOLD_3);
 
@@ -2099,15 +2091,7 @@ static void handleEvent(uiEvent_t *ev)
 						}
 						else
 						{
-							if(currentChannelData->sql == 0) //If we were using default squelch level
-							{
-								currentChannelData->sql = nonVolatileSettings.squelchDefaults[currentRadioDevice->trxCurrentBand[TRX_RX_FREQ_BAND]];//start the adjustment from that point.
-							}
-
-							if (currentChannelData->sql > CODEPLUG_MIN_VARIABLE_SQUELCH)
-							{
-								currentChannelData->sql--;
-							}
+							trxStepAnalogSquelch(-1); // Fork: the global squelch when it is on
 
 							announceItem(PROMPT_SQUENCE_SQUELCH,PROMPT_THRESHOLD_3);
 
@@ -3998,6 +3982,14 @@ bool uiVFOModeSweepScanning(bool includePaused)
 	return ((menuSystemGetCurrentMenuNumber() == UI_VFO_MODE) &&
 			uiDataGlobal.Scan.active &&
 			(includePaused ? ((uiDataGlobal.Scan.state == SCAN_STATE_SCANNING) || (uiDataGlobal.Scan.state == SCAN_STATE_PAUSED)) : (uiDataGlobal.Scan.state == SCAN_STATE_SCANNING)) &&
+			(screenOperationMode[nonVolatileSettings.currentVFONumber] == VFO_SCREEN_OPERATION_SWEEP));
+}
+
+// Unlike uiVFOModeSweepScanning(), also true while a menu is open over the
+// VFO screen and in every scan state.
+bool uiVFOModeSweepSessionIsActive(void)
+{
+	return (uiDataGlobal.Scan.active &&
 			(screenOperationMode[nonVolatileSettings.currentVFONumber] == VFO_SCREEN_OPERATION_SWEEP));
 }
 

@@ -39,6 +39,9 @@
 #include "hardware/SPI_Flash.h"
 #include "interfaces/adc.h"
 #include "hardware/radioHardwareInterface.h"
+#if defined(PLATFORM_MDUV380)
+#include "hardware/AT1846S.h"
+#endif
 
 #include "io/buttons.h"
 #include "usb/usb_com.h"
@@ -66,6 +69,8 @@
 #endif
 
 #define VOLUME_UPDATE_TIMEOUT      5U
+#define VOLUME_LOCK_STEP           4      // knob movement (of 62 steps) that counts as turning it, above the ADC noise
+#define VOLUME_LOCK_NOTIFY_MS      3000U  // "Volume locked" at most this often
 
 // Couldn't declare into aprs.h, due to header cross-dependence.
 void aprsBeaconingTick(uiEvent_t *ev);
@@ -309,6 +314,14 @@ static void settingsUpdateAudioAlert(void)
 static void updateVolumeGain(int menuScreen)
 {
 	HRC6000SetDmrRxGain(lastVolume);
+	// The AT1846S is in the analogue FM receive path on MDUV380/RT3S, but not
+	// DMR. Stack its attenuation under the C6000 line-out gain for quiet FM.
+#if defined(PLATFORM_MDUV380)
+	if ((trxGetMode() == RADIO_MODE_ANALOG) && (lastVolume != -99))
+	{
+		radioSetFMRxAudioGain(lastVolume);
+	}
+#endif
 
 #if defined(HAS_SOFT_VOLUME)
 	if (settingsIsOptionBitSet(BIT_VISUAL_VOLUME) &&
@@ -589,8 +602,7 @@ void applicationMainTask(void)
 		batteryUpdate();
 
 		// Ignore any input when APRS is TXing (avoiding changing the channel in the middle of a packet).
-		if ((currentChannelData->aprsConfigIndex == 0) ||
-				((currentChannelData->aprsConfigIndex != 0) && (aprsBeaconingIsTransmitting() == false)))
+		if (aprsBeaconingIsTransmitting() == false)
 		{
 			keyboardCheckKeyEvent(&keys, &key_event); // Read keyboard state and event
 			usbRemoteKeyApply(&keys, &key_event); // Fork: remote key press over USB
@@ -599,20 +611,19 @@ void applicationMainTask(void)
 		}
 		else
 		{
-			if (aprsTxProgress == APRS_TX_FINAL_STAGE)
-			{
-				// Force the UI to handle the button release.
-				button_event = EVENT_BUTTON_CHANGE;
-				key_event = EVENT_KEY_CHANGE;
-				keyboardReset();
-				syntheticEvent = true;
-			}
-			else
-			{
-				button_event = EVENT_BUTTON_NONE;
-				key_event = EVENT_KEY_NONE;
-				keyboardReset();
-			}
+			// APRS still needs the physical PTT release to finish its RF transaction.
+			// Read the raw state instead of buttonsCheckButtonsEvent(): that would
+			// consume SK1/SK2 transitions, and the UI would never see a release that
+			// happened during the transmission. The first read after APRS reports it.
+			buttons = (buttonsRead() & BUTTON_PTT);
+			button_event = EVENT_BUTTON_NONE;
+			voxReset();
+
+			// Discard the key which started the beacon, including its long-press state.
+			keys.key = 0;
+			keys.event = 0;
+			key_event = EVENT_KEY_NONE;
+			keyboardReset();
 		}
 
 		// Clear PTT button event when TX Inhibit is turned on.
@@ -1419,7 +1430,7 @@ void applicationMainTask(void)
 		}
 
 		// VOX Checking
-		if (voxIsEnabled())
+		if ((aprsBeaconingIsTransmitting() == false) && voxIsEnabled())
 		{
 			// if a key/button event happen, reset the VOX.
 			if ((key_event == EVENT_KEY_CHANGE) || (button_event == EVENT_BUTTON_CHANGE) || (keys.key != 0) || (buttons != BUTTON_NONE))
@@ -1762,7 +1773,7 @@ void applicationMainTask(void)
 				}
 			}
 
-			if ((buttons & BUTTON_PTT) != 0)
+			if (((buttons & BUTTON_PTT) != 0) && (aprsBeaconingIsTransmitting() == false))
 			{
 				int currentMenu = menuSystemGetCurrentMenuNumber();
 
@@ -2233,6 +2244,40 @@ void applicationMainTask(void)
 #if ! defined(PLATFORM_MD9600) // upstream PLATFORM_MD9600
 
 		int8_t latestVolume = getVolumeControl();
+#if defined(HAS_SOFT_VOLUME)
+		// Fork: volume lock (issue #53). With the keypad locked the knob is ignored and the volume stays
+		// where it was; turning the knob shows "Volume locked". Unlocking hands the volume back to the knob.
+		{
+			static bool volumeWasLocked = false;
+			static int8_t lockedKnob = 0;          // knob reading the last movement was measured from
+			static uint32_t lockNotifyTime = 0U;
+
+			if (keypadLocked && (settingsIsOptionBitSet(BIT_VOLUME_LOCK_OFF) == false))
+			{
+				if (volumeWasLocked == false)
+				{
+					volumeWasLocked = true;
+					lockedKnob = latestVolume;
+				}
+				else if (abs(latestVolume - lockedKnob) >= VOLUME_LOCK_STEP)
+				{
+					lockedKnob = latestVolume;
+					if (((lockNotifyTime == 0U) || ((ticksGetMillis() - lockNotifyTime) >= VOLUME_LOCK_NOTIFY_MS)) &&
+							(currentMenu != UI_SPLASH_SCREEN) && (currentMenu != UI_MESSAGE_BOX) && (currentMenu != UI_POWER_OFF))
+					{
+						lockNotifyTime = (ticksGetMillis() | 1U);
+						displayLightTrigger(true);
+						uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1500U, "Volume locked", true);
+					}
+				}
+				latestVolume = lastVolume;
+			}
+			else
+			{
+				volumeWasLocked = false;
+			}
+		}
+#endif
 		if (latestVolume != lastVolume)
 		{
 			volumeIsStillChanging = true;

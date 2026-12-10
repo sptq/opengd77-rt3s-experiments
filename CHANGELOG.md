@@ -5,6 +5,31 @@ This is an independent fork maintained by **Marcin SP7TQ**, based on the
 upstream [OpenGD77](https://www.opengd77.com/) R20260131 source. Features
 marked *(untested)* build and pass host tests but still need on-air checking.
 
+## Unreleased
+
+**Flash the new language pack** (`OpenGD77_Languages.zip`, version 10) together with this firmware to use the translated Global SQL label.
+
+* **Global squelch.** *Options → Radio → Global SQL* gives FM reception and DMR carrier detection one squelch level that survives channel changes and power off. Turning it on copies the current FM level or the band default in DMR. Adjusting the global level in FM also overwrites the saved band defaults. With *Global SQL* off, FM uses the channel or VFO setting and DMR uses the saved band default. After upgrading, reassign saved Radio options quickkeys from the VHF squelch entry onward. *(Untested on the radio.)*
+
+## R20260131-SP7TQ.10 — 2026-12-08
+
+**Flash the new language pack** (`OpenGD77_Languages.zip`, version 9) together with this firmware; the radio does not load older packs.
+
+* **Global APRS profile** (PR #52 by Flight3R, issue #31): *Options → APRS → Global* picks a codeplug APRS profile (it needs a TX frequency) that beacons from any channel or VFO, also those without an APRS profile; `Off` keeps the per-channel profiles. Messages and ACKs use the channel profile and fall back to the global one. PTT mode cannot be used with it (no APRS tails on voice channels); CTCSS / DCS and VOX locks still follow the channel's own profile. Automatic beacons that QSY wait while the current channel is busy and retry every second; a paused scan keeps its countdown. New language string: language pack version 9.
+* **Fix: radio froze while an APRS message was retried** (issue #64): with ECO power saving on (the default) the HR-C6000 is powered down between short receive windows when nothing is heard, which stops the I2S clock of the APRS receiver. Stopping that receiver before a transmission (a message retry 30 s later when no ACK came, an ACK, a beep) then hung in the ST HAL `HAL_I2S_DMAStop()`, whose timeouts never leave the wait loop: keys, volume knob and power off were dead until the battery was removed. The waits now give up after the timeout.
+* **Fix: APRS messages sent and then left behind** (issue #58): since SP7TQ.8 leaving the APRS RX screen switched the receiver off (issue #36), and with it the retries, the ACK and the reply of a message just sent, unless background RX was on. A sent message now keeps the APRS receiver on, on any screen, until it is acked or given up and for 5 minutes after it was sent, so replies from WXBOT and other services arrive (notification, messages list) and show up in the frames. Background RX (`SK1` + `4` on the VFO / channel screen) still receives all the time.
+* **DMR SMS: send a sent message again** (issue #70): `GREEN` on a message you sent opens it to the same recipient with its text as the typed text, so `GREEN` sends it again and `RIGHT` edits it first (a failed `!` one too).
+* **EMCOM status bar easier to read** (issues #59, #62): lit volume bars are 2 px wide at full height and unlit ones only a short floor, so the level reads at a glance; on the green RX / red TX bar the `GPS` and `a` indicators without a fix / beacon are drawn in the bar text colour in the thin font instead of a dim grey that disappeared on green.
+
+## R20260131-SP7TQ.9 — 2026-12-03
+
+* **APRS messages: edit a canned text before sending** (issue #44), as in DMR SMS: on the text list `GREEN` sends the canned text as it is, `►` opens it in the text editor first. After sending, the screen goes back to the messages with a `Sending to …` notification (the new message on top).
+* **APRS RX shows the frequency it listens on** (issue #45): right in the status strip (`144.800`), in place of the dBm reading. The unread `MSG n` field moved up to the title bar (in place of the view number while there are unread messages), and so did the frame position of the raw view.
+* **ISS SSTV 437.550 MHz** (issue #46): on the satellite screen `4` picks it for the ISS (Doppler corrected, RX only; `9` then opens SSTV on it), and it is the fourth `UP` / `DOWN` preset of the SSTV screen.
+* **Volume lock with the keypad lock** (issue #53), as in the Radiofoundry firmware: while the keypad is locked the volume knob is ignored and turning it shows `Volume locked` (at most every 3 s); unlocking hands the volume back to the knob. On by default, *Options → General → Vol lock* turns it off *(untested on the radio)*.
+* **Quieter FM receive at low volume settings** (PR #29 by desertblade) adds AT1846S audio attenuation over the lower half of the RT3S / MDUV380 volume range, stacked with the existing C6000 gain. DMR volume is unchanged; the AT1846S remains at its stock gain while APRS RX, the tone decoders or SSTV capture audio for the HR-C6000 I2S input.
+* **Fix: GPS could stay without a fix or a position until a restart** (issue #50): the NMEA line queue could get out of step after a long search (every sentence was then dropped), and a fix regained where the last position was stored did not count as a GPS position (APRS, position screen). Overlong noise lines no longer write past the line buffer.
+
 ## R20260131-SP7TQ.8 — 2026-11-27
 
 * **Event log recording can be paused** (issue #32): `#` on the Event log screen switches recording off and on (kept in the settings, the title shows `OFF`). The switch is logged as `log off` / `log on`.

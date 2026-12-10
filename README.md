@@ -301,9 +301,10 @@ them, also with a protanopia / deuteranopia simulation.
 ![EMCOM contr](docs/screens/emcom_contrast.png)
 
 **SOS:** `SK1+9` twice within 3 s (or the *SOS* quickkey action) starts APRS
-position beacons with the emergency symbol and `EMERGENCY SOS` (3 at one
-minute, then every two minutes) through the channel APRS configuration
-(its QSY frequency when set), and a flashing banner; the same again stops it.
+position beacons and shows a flashing banner. The beacons carry the emergency
+symbol and `EMERGENCY SOS` (3 at one-minute intervals, then every two minutes).
+SOS uses the channel APRS profile or falls back to a valid global profile.
+It transmits on that profile's QSY frequency when set. The same shortcut stops it.
 The beacons also go out while the Position, PACE, Coverage, Radio check,
 Net control, Waypoints, Sked, GPS, APRS RX, Event log, Last heard or lock screen is open. On the TX,
 satellite and SSTV screens, in menus and while editing they wait
@@ -555,6 +556,21 @@ the MCU runs at 8 kHz through a voice-band filter, while the sondes send
 3. Enter the landing prediction as a waypoint: GPS → waypoint page → `#`.
 4. Close in with fox-hunt mode on the RSSI screen.
 
+### Global APRS beaconing — *Options → APRS → Global*
+
+Select one of the first eight APRS profiles in the codeplug (1–8).
+The profile needs a valid QSY frequency for beacon TX. Independent beacons
+use that frequency from FM or DMR channels and VFOs, including during channel
+and VFO scans. Automatic global beacons wait while the current channel is
+receiving FM or DMR or while a scan is paused on a signal. A continuously open
+squelch keeps the channel busy. A manual beacon checks the APRS frequency
+straight away. Tone scan and VFO sweep pause beaconing. APRS Options rejects
+`PTT` mode with a global profile selected.
+Set `Global` to `Off` to use the APRS profile assigned to the current channel
+or VFO.
+In `Auto` mode with `Decay` off, global beacons keep a fixed schedule at the
+configured interval across channel and VFO changes.
+
 ### APRS receive — *main menu → APRS RX (or `9` on the RSSI screen); background: `SK1+4`*
 
 A software AFSK 1200 demodulator runs on the FM RX audio the HR-C6000
@@ -563,8 +579,13 @@ de-/pre-emphasis tone twist, DPLL bit clock, NRZI, HDLC, AX.25 FCS check.
 It only owns the I2S while nothing else needs it (beeps, voice prompts,
 DMR audio and TX take over and the capture restarts by itself).
 
-The APRS RX screen (main menu, quickkey, or `9` on the RSSI screen) has six
-views, cycled with `#`:
+The APRS RX screen (main menu, quickkey, or `9` on the RSSI screen) has four
+views, cycled with `#`. The status strip under the title shows the decoder
+state (`RX` with the audio level, `PAUSE`, `NO CLK`, or `FM ONLY` on a DMR
+channel), the frames decoded / with errors (`OK42 E3`) and, on the right, the
+frequency it listens on (`144.800`, the channel / VFO RX frequency). The view
+number sits right in the title bar; `MSG n` takes its place while there are
+unread messages.
 
 * **frames** — last 8 frames; `*` shows the selected one raw (full TNC2
   line + hex dump),
@@ -575,12 +596,18 @@ views, cycled with `#`:
 * **messages** — APRS messages to you (acknowledged automatically, about 2 s
   later), bulletins and your own messages with their state (`...` waiting,
   `ACK`, `REJ`, `FAIL`, `noTX`). `GREEN` replies to the selected message, or
-  starts a message to the station selected in the stations / radar view,
-  with a canned text (`QSL`, `73`, `Roger`...). Sent messages are retried
-  every 30 s, 3 times at most. Your call is the radio name + the SSID of the
-  channel APRS configuration, TX goes to its QSY frequency when set,
-* **DTMF** — decoded DTMF digits (Goertzel, twist / energy checks),
-* **CW** — Morse decoder for FM (repeater IDs), with WPM and tone.
+  starts a message to the station selected in the stations / radar view
+  (`1`: to a callsign typed on the keypad). Pick the text: `GREEN` sends a
+  canned text (`QSL`, `73`, `Roger`...) as it is, `►` opens it in the text
+  editor first, the top row types a new one, `*` changes the recipient.
+  After sending the screen goes back to the messages (the new one on top)
+  with a `Sending to …` notification. Sent messages are retried
+  every 30 s, 3 times at most. The radio uses the channel APRS profile or
+  falls back to a valid global profile. Your call is the radio name + that
+  profile's SSID. Messages and ACKs use its QSY frequency when set.
+
+The DTMF (Goertzel, twist / energy checks), CW (repeater IDs, with WPM and
+tone) and STQC selcall decoders have their own screen, *main menu → Decoders*.
 
 Positions are decoded from uncompressed, compressed and Mic-E reports,
 objects and items. Own position: GPS fix, else the location from the
@@ -612,7 +639,8 @@ view number, status strip, key bar):
   these keys in its key bar.
 * **Selected satellite (2/4)**: AZ / EL, Doppler corrected RX / TX,
   power, countdown `AOS in` / `LOS in` and maximum elevation. `1` / `2` /
-  `3` pick the voice / APRS / other frequency, `9` opens SSTV with the
+  `3` pick the voice / APRS / other frequency, on the ISS `4` picks its SSTV
+  downlink 437.550 FM (RX only, not in the codeplug), `9` opens SSTV with the
   Doppler retune running, `#` jumps to the next satellite in view.
 * **Sky plot (3/4)** and **pass details (4/4)** (`▲▼` switch views, `◄►`
   step through the passes, `RED` back to the list).
@@ -629,12 +657,13 @@ CW decoding is paused (the SSTV decoder borrows their memory), and so are
 APRS beacons and message replies.
 
 * **Frequency**: `UP` / `DOWN` step through the channel / VFO the screen was
-  opened on, ISS 145.800 and 437.800 (FM, wide, no CTCSS). The presets are
-  RX only (PTT just beeps); leaving the screen goes back to the channel.
+  opened on, ISS 145.800, 437.800 and ISS SSTV 437.550 (FM, wide, no
+  CTCSS). The presets are RX only (PTT just beeps); leaving the screen goes
+  back to the channel.
 * **Doppler**: on the satellite screen select a satellite and press `9`.
-  SSTV opens on that satellite's frequency and keeps the Doppler retune
-  running once a second (TLE, clock and position needed, as for the
-  satellite screen). On 2 m FM it matters little (±3.5 kHz); on 70 cm
+  SSTV opens on that satellite's frequency (on the ISS press `4` first for
+  437.550) and keeps the Doppler retune running once a second (TLE, clock
+  and position needed, as for the satellite screen). On 2 m FM it matters little (±3.5 kHz); on 70 cm
   (±10 kHz) it keeps the signal in the filter.
 * **Saved pictures**: every picture of 30 lines or more is saved to the SPI
   flash with its UTC time, mode and frequency; the 8 newest are kept
@@ -649,6 +678,40 @@ The header of the VFO / channel screens shows the volume knob position as
 bars are drawn dim at full height). The pop-up bar shown while
 turning the knob is the upstream *Options → Display → Visual volume*
 option.
+
+On RT3S / MDUV380, analogue FM also uses the AT1846S's internal audio gain
+over the lower half of the knob range, making the quietest settings quieter.
+The existing C6000 gain control remains in place; DMR volume behavior is
+unchanged. The AT1846S remains at its stock gain while APRS RX, the tone
+decoders or SSTV are capturing audio for the HR-C6000 I2S input.
+
+### Volume lock
+
+The keypad lock (`*` on the main menu, or *Auto lock*) also locks the volume
+knob, as in the Radiofoundry firmware: the knob is read by the firmware (it
+is not in the audio path), so while the keypad is locked the volume stays
+where it was and turning the knob only shows `Volume locked` (at most every
+3 s). Unlocking hands the volume back to the knob, at its current position.
+The knob still switches the radio off. *Options → General → Vol lock* `Off`
+keeps the knob working with the keypad locked (the PTT lock alone never locks
+the volume).
+
+### Global squelch — *Options → Radio → Global SQL*
+
+The entry is above the band squelch entries. With *Global SQL* `On`, FM
+reception and DMR carrier detection share one squelch level across channels,
+VFOs and power cycles. Turning it on copies the current FM level or the band
+default in DMR. With *Global SQL* `Off` (the default), FM uses the channel or
+VFO setting, or the band default when set to `Master`. DMR uses the band default.
+
+In FM, use `UP` / `DOWN` on the RT3S / MD-UV380 or `◄` / `►` on the RT84 /
+DM-1701 to adjust squelch from the channel or VFO screen. On RSSI, use
+`UP` / `DOWN`. On the satellite screen, use `◄` / `►` (the channel knob on
+the RT3S / MD-UV380). Monitor mode (holding `SK2`) opens the FM squelch.
+
+Each global adjustment overwrites the saved band defaults, including 220 MHz
+where available. Band entries show `N/A` while Global SQL is on. Turn it off
+to view and edit the saved defaults.
 
 ### GPS log to GPX
 

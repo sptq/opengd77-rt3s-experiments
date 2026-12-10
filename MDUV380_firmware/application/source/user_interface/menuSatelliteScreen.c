@@ -33,6 +33,7 @@
 #include "interfaces/clockManager.h"
 #include "interfaces/pit.h"
 #include "functions/satellite.h"
+#include "functions/sound.h"
 #include "hardware/radioHardwareInterface.h"
 #if defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD2017)
 #include "interfaces/batteryAndPowerManagement.h"
@@ -78,6 +79,7 @@ static void loadKeps(void);
 static int menuSatelliteFindNextSatellite(void);
 static void exitCallback(void *data);
 static void selectSatellite(uint32_t selectedSatellite);
+static bool satelliteIsISS(void);
 static void calculateActiveSatelliteData(bool forceFrequencyUpdate);
 
 static bool hasSatelliteKeps = false;
@@ -381,9 +383,9 @@ static void emSelected(const char *freqName)
 	emText(4, (y + 10), buf, FONT_SIZE_1, THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
 
 #if defined(HAS_SSTV_MENU) && defined(I2S_APRS_RX)
-	emKeyBar("1-3 QRG  9 SSTV  RED LIST");
+	emKeyBar(satelliteIsISS() ? "1-4 QRG  9 SSTV  RED LIST" : "1-3 QRG  9 SSTV  RED LIST");
 #else
-	emKeyBar("1-3 QRG  # NEXT  RED LIST");
+	emKeyBar(satelliteIsISS() ? "1-4 QRG  # NEXT  RED LIST" : "1-3 QRG  # NEXT  RED LIST");
 #endif
 	displayRender();
 }
@@ -1284,7 +1286,7 @@ static void updateScreen(uiEvent_t *ev, bool firstRun, bool announceVP)
 		{
 			case SATELLITE_SCREEN_SELECTED_SATELLITE:
 			{
-				const char *freqNames[] = { currentLanguage->voice_prompt_level_1, currentLanguage->APRS, "CW Rx" };// Temporary hard coded names, will eventually need new language strings
+				const char *freqNames[] = { currentLanguage->voice_prompt_level_1, currentLanguage->APRS, "CW Rx", "SSTV" };// Temporary hard coded names, will eventually need new language strings
 
 #if defined(EMCOM_UI_MONO)
 				if (emcom)
@@ -1362,7 +1364,7 @@ static void updateScreen(uiEvent_t *ev, bool firstRun, bool announceVP)
 							voicePromptsInit();
 							voicePromptsAppendString(currentActiveSatellite->name);
 
-							if (currentSatelliteFreqIndex == SATELLITE_OTHER_FREQ)
+							if (currentSatelliteFreqIndex >= SATELLITE_OTHER_FREQ) // not language strings
 							{
 								voicePromptsAppendString(freqNames[currentSatelliteFreqIndex]);
 							}
@@ -2036,6 +2038,19 @@ static void handleEvent(uiEvent_t *ev)
 			currentSatelliteFreqIndex = SATELLITE_OTHER_FREQ;
 			needsUpdate = true;
 		}
+		else if (KEYCHECK_SHORTUP(ev->keys, KEY_4))
+		{
+			// Fork: ISS SSTV downlink 437.550 FM, RX only (issue #46)
+			if (satelliteIsISS())
+			{
+				currentSatelliteFreqIndex = SATELLITE_SSTV_FREQ;
+				needsUpdate = true;
+			}
+			else
+			{
+				soundSetMelody(MELODY_ERROR_BEEP);
+			}
+		}
 #if defined(HAS_SSTV_MENU) && defined(I2S_APRS_RX)
 		else if (KEYCHECK_SHORTUP(ev->keys, KEY_9))
 		{
@@ -2161,15 +2176,7 @@ static void handleEvent(uiEvent_t *ev)
 							break;
 						default:
 							// more squelch
-							if(currentChannelData->sql == 0) //If we were using default squelch level
-							{
-								currentChannelData->sql = nonVolatileSettings.squelchDefaults[currentRadioDevice->trxCurrentBand[TRX_RX_FREQ_BAND]];//start the adjustment from that point.
-							}
-
-							if (currentChannelData->sql < CODEPLUG_MAX_VARIABLE_SQUELCH)
-							{
-								currentChannelData->sql++;
-							}
+							trxStepAnalogSquelch(+1); // Fork: the global squelch when it is on
 
 							announceItem(PROMPT_SQUENCE_SQUELCH, PROMPT_THRESHOLD_3);
 
@@ -2204,15 +2211,7 @@ static void handleEvent(uiEvent_t *ev)
 						break;
 					default:
 						// less squelch
-						if(currentChannelData->sql == 0) //If we were using default squelch level
-						{
-							currentChannelData->sql = nonVolatileSettings.squelchDefaults[currentRadioDevice->trxCurrentBand[TRX_RX_FREQ_BAND]];//start the adjustment from that point.
-						}
-
-						if (currentChannelData->sql > CODEPLUG_MIN_VARIABLE_SQUELCH)
-						{
-							currentChannelData->sql--;
-						}
+						trxStepAnalogSquelch(-1); // Fork: the global squelch when it is on
 
 						announceItem(PROMPT_SQUENCE_SQUELCH,PROMPT_THRESHOLD_3);
 
@@ -2632,9 +2631,14 @@ static void selectSatellite(uint32_t selectedSatellite)
 		currentActiveSatellite = &satelliteDataNative[uiDataGlobal.SatelliteAndAlarmData.currentSatellite];
 		satelliteVisible = false;// presume initially the new satellite has not been acquired
 
+		if ((currentSatelliteFreqIndex == SATELLITE_SSTV_FREQ) && (satelliteIsISS() == false))
+		{
+			currentSatelliteFreqIndex = SATELLITE_VOICE_FREQ; // the SSTV downlink is the ISS one
+		}
+
 		calculateActiveSatelliteData(true);
 
-		currentChannelData->txTone = currentActiveSatellite->freqs[currentSatelliteFreqIndex].txCTCSS;
+		currentChannelData->txTone = ((currentSatelliteFreqIndex < SATELLITE_CODEPLUG_FREQS) ? currentActiveSatellite->freqs[currentSatelliteFreqIndex].txCTCSS : CODEPLUG_CSS_TONE_NONE);
 
 		if (currentChannelData->chMode == RADIO_MODE_NONE)
 		{
@@ -2646,6 +2650,12 @@ static void selectSatellite(uint32_t selectedSatellite)
 		aprsBeaconingPrepareSatelliteConfig();
 
 		voicePromptsInit();
+}
+
+// Fork: the ISS SSTV downlink (key 4) is offered for the ISS only ("ISS", "ISS (ZARYA)" ... in the codeplug)
+static bool satelliteIsISS(void)
+{
+	return ((currentActiveSatellite != NULL) && (strncmp(currentActiveSatellite->name, "ISS", 3) == 0));
 }
 
 bool menuSatelliteIsDisplayingHeader(void)

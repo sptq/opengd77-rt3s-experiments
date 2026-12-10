@@ -28,6 +28,10 @@
 #if defined(HAS_GPS)
 #include "interfaces/gps.h"
 #endif
+#if defined(PLATFORM_MDUV380)
+#include "hardware/AT1846S.h"
+#include "interfaces/adc.h"
+#endif
 
 #if defined(I2S_APRS_RX)
 
@@ -40,6 +44,7 @@
 #define ACK_QUEUE_SIZE          2U
 #define MSG_RETRY_MS            30000U
 #define MSG_MAX_TRIES           3U
+#define MSG_AWAIT_MS            300000U // receive this long after a message was sent, on any screen (issue #58)
 #define TX_BUSY_RETRY_MS        3000U
 #define ACK_RATE_WINDOW_MS      (10U * 60U * 1000U) // at most ACK_RATE_MAX acks in this window,
 #define ACK_RATE_MAX            6U                  // so other stations cannot keep the radio transmitting
@@ -100,11 +105,22 @@ static uint32_t dtmfSequenceLen;
 static volatile bool sstvOn = false; // SSTV replaces the APRS / DTMF / CW decoders
 static bool monitorOn = false;
 static bool backgroundOn = false;
+static bool awaitOn = false; // a sent message: retries, its ACK and the reply (issue #58)
+static uint32_t awaitUntilMs = 0U;
 static bool enabled = false;
 static aprsRxState_t state = APRS_RX_STATE_OFF;
 static uint32_t lastNoClockTime;
 static uint32_t levelTime;
 static uint8_t levelPercent;
+
+static void setFMRxAudioCaptureActive(bool active)
+{
+#if defined(PLATFORM_MDUV380)
+	radioSetFMRxAudioCaptureActive(active);
+#else
+	UNUSED_PARAMETER(active);
+#endif
+}
 
 // IRQ context
 static void frameReceived(const uint8_t *frame, uint16_t len)
@@ -170,6 +186,7 @@ void aprsRxSetSstv(bool on, sstvRxPixelCallback_t pixelCallback)
 	}
 
 	i2sAprsRxStop(); // no IRQ while the shared memory changes hands; aprsRxTick() restarts the capture
+	setFMRxAudioCaptureActive(false);
 	state = APRS_RX_STATE_PAUSED;
 
 	if (on)
@@ -384,7 +401,7 @@ static bool captureAllowed(void)
 
 static void updateEnabled(void)
 {
-	bool enable = (monitorOn || backgroundOn);
+	bool enable = (monitorOn || backgroundOn || awaitOn);
 
 	if (enable == enabled)
 	{
@@ -393,6 +410,7 @@ static void updateEnabled(void)
 
 	enabled = enable;
 	i2sAprsRxStop();
+	setFMRxAudioCaptureActive(false);
 	sstvOn = false;
 
 	if (enable)
@@ -666,6 +684,22 @@ void aprsRxSendMessage(const char *to, const char *text)
 #endif
 	outNextTryMs = m->timeMs;
 	txErrorShown = false;
+
+	// The retries and the ACK / reply (a service like WXBOT answers within a minute or so) must not
+	// depend on the APRS RX screen staying open or on the background RX option (issue #58)
+	awaitUntilMs = (m->timeMs + MSG_AWAIT_MS);
+	awaitOn = true;
+	updateEnabled();
+}
+
+// The receiver was on only for a sent message: off again once nothing is left to send or wait for
+static void awaitTick(uint32_t now)
+{
+	if (awaitOn && ((int32_t)(now - awaitUntilMs) >= 0) && (messagePendingOut() == NULL) && (ackCount == 0U))
+	{
+		awaitOn = false;
+		updateEnabled();
+	}
 }
 
 static bool msgIdIsValid(const char *id)
@@ -731,9 +765,12 @@ static void queueAck(const char *to, const char *msgId, uint32_t now)
 
 static aprsInfoTxResult_t sendInfo(const char *info)
 {
-	i2sAprsRxStop(); // restarted by aprsRxTick() once the transmission is over
-	state = APRS_RX_STATE_PAUSED;
-	return aprsSendInfoFrame(info);
+	aprsInfoTxResult_t result = aprsSendInfoFrame(info);
+	if ((result == APRS_INFO_TX_SENT) || (result == APRS_INFO_TX_CHANNEL_BUSY))
+	{
+		state = APRS_RX_STATE_PAUSED;
+	}
+	return result;
 }
 
 static void showTxError(aprsInfoTxResult_t res)
@@ -742,7 +779,7 @@ static void showTxError(aprsInfoTxResult_t res)
 	{
 		txErrorShown = true;
 		uiNotificationShowKind(UI_ALERT_ERROR, NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 2500U,
-				((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no ch. config" : "APRS: TX not allowed"), true);
+				((res == APRS_INFO_TX_NO_CONFIG) ? "APRS: no config" : "APRS: TX not allowed"), true);
 		soundSetMelody(MELODY_ERROR_BEEP);
 	}
 }
@@ -991,14 +1028,20 @@ void aprsRxTick(void)
 	if (captureAllowed() == false)
 	{
 		i2sAprsRxStop();
+		setFMRxAudioCaptureActive(false);
 		state = APRS_RX_STATE_PAUSED;
 	}
 	else if (i2sAprsRxIsActive())
 	{
+		setFMRxAudioCaptureActive(true);
 		state = APRS_RX_STATE_LISTENING;
 	}
 	else if ((state != APRS_RX_STATE_NO_CLOCK) || ((now - lastNoClockTime) >= NO_CLOCK_RETRY_MS))
 	{
+		// Set the AT1846S to stock gain before starting I2S. The AT1846S is
+		// upstream of the HR-C6000, so decoder input must not use the quiet
+		// speaker-volume attenuation.
+		setFMRxAudioCaptureActive(true);
 		switch (i2sAprsRxStart())
 		{
 			case I2S_APRS_RX_STARTED:
@@ -1006,10 +1049,12 @@ void aprsRxTick(void)
 				state = APRS_RX_STATE_LISTENING;
 				break;
 			case I2S_APRS_RX_NO_CLOCK:
+				setFMRxAudioCaptureActive(false);
 				state = APRS_RX_STATE_NO_CLOCK;
 				lastNoClockTime = now;
 				break;
 			case I2S_APRS_RX_BUSY:
+				setFMRxAudioCaptureActive(false);
 				state = APRS_RX_STATE_PAUSED;
 				break;
 		}
@@ -1060,6 +1105,7 @@ void aprsRxTick(void)
 	stqcTick(now);
 
 	messagesTxTick(now);
+	awaitTick(now);
 }
 
 void aprsRxGetStatus(aprsRxStatus_t *status)

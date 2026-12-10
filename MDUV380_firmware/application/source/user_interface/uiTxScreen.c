@@ -592,7 +592,7 @@ static void handleEvent(uiEvent_t *ev)
 		{
 			if (isSatelliteScreen)
 			{
-				if (satelliteDataNative[uiDataGlobal.SatelliteAndAlarmData.currentSatellite].freqs[currentSatelliteFreqIndex].armCTCSS != 0)
+				if ((currentSatelliteFreqIndex < SATELLITE_CODEPLUG_FREQS) && (satelliteDataNative[uiDataGlobal.SatelliteAndAlarmData.currentSatellite].freqs[currentSatelliteFreqIndex].armCTCSS != 0))
 				{
 					trxActivateRx(true);
 					trxSetTxCSS(satelliteDataNative[uiDataGlobal.SatelliteAndAlarmData.currentSatellite].freqs[currentSatelliteFreqIndex].armCTCSS);
@@ -647,7 +647,7 @@ static void handleEvent(uiEvent_t *ev)
 	{
 		if (isSatelliteScreen)
 		{
-			if (satelliteDataNative[uiDataGlobal.SatelliteAndAlarmData.currentSatellite].freqs[currentSatelliteFreqIndex].armCTCSS != 0)
+			if ((currentSatelliteFreqIndex < SATELLITE_CODEPLUG_FREQS) && (satelliteDataNative[uiDataGlobal.SatelliteAndAlarmData.currentSatellite].freqs[currentSatelliteFreqIndex].armCTCSS != 0))
 			{
 				trxActivateRx(true);
 				trxSetTxCSS(currentChannelData->txTone);
