@@ -5,6 +5,10 @@ This is an independent fork maintained by **Marcin SP7TQ**, based on the
 upstream [OpenGD77](https://www.opengd77.com/) R20260131 source. Features
 marked *(untested)* build and pass host tests but still need on-air checking.
 
+## Unreleased
+
+* **SSTV: own receive frequency** *(untested)*: on the SSTV screen `1`-`9` starts typing a frequency (MHz.kHz, six digits, e.g. `144500`); `GREEN` tunes to it, `LEFT` deletes a digit, `RED` drops the entry. Missing digits count as zeros, a frequency outside the radio's bands gives an error beep. The typed frequency joins the `UP`/`DOWN` presets (marked `SET`) until power off; it is receive only, like the other presets, and the channel itself is not changed.
+
 ## R20260131-SP7TQ.11 — 2026-12-10
 
 **Flash the new language pack** (`OpenGD77_Languages.zip`, version 10) together with this firmware; the radio does not load older packs.
