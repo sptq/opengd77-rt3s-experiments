@@ -265,9 +265,18 @@ auto-night) it uses a red-only palette that keeps night vision. VFO sweep,
 dual watch and frequency-entry special modes keep the classic screen; channel
 details remains in the EMCOM layout with its compact two-row detail panel.
 
-To give the menus the same colours: *Options → Theme → Day* (then *Night*),
-`*` loads the EMCOM colours (dark by day, red at night), `GREEN` applies,
-`SK2+GREEN` applies and saves.
+Menus automatically use the selected screen style's palette unless a saved,
+customized theme is present. In *Options → Display → Palette*, choose
+*Preset* to apply the selected EMCOM, mono, or contrast palette across
+theme-driven screens, or *Custom* to allow saved Day/Night themes to override
+it. This choice persists across reboots and does not erase saved custom themes.
+A theme matching the Classic default is ignored in EMCOM so it cannot mask the
+built-in palette. In *Custom* mode, the EMCOM main screen also reads its
+background, text, divider, panel, meter and state colors from the matching
+Day/Night theme entries. Shape cues and bold text remain tied to the selected
+screen style. In *Options → Theme*, `*` loads the EMCOM palette into a custom
+theme, `GREEN` applies it, and `SK2+GREEN` applies and saves it for use after
+reboot.
 
 #### Accessibility styles: EMCOM mono and EMCOM contr *(untested)*
 
@@ -290,7 +299,9 @@ palette, and both follow the day / night switch.
   under the name, a thicker S-meter, the selected row a solid yellow block,
   and the same shape cues as mono.
 
-A theme saved in *Options → Theme* still wins in the menus. Contrast ratios
+The EMCOM variants use their built-in style palettes across theme-driven
+screens when *Palette* is *Preset*. *Custom* allows customized saved themes
+to override them. Contrast ratios
 (WCAG, text on its background): mono day 7.5–21, contrast day 19.6–21,
 contrast night 6.0–10.3, mono night as the EMCOM night palette (1.9–6.3, kept
 dim for night vision); `python3 docs/screens/palette_check.py` prints all of
