@@ -30,6 +30,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "functions/codeplug.h"
+#include "functions/fieldData.h"
+#include "functions/settings.h"
 #include "hardware/EEPROM.h"
 #include "hardware/SPI_Flash.h"
 #include "functions/trx.h"
@@ -38,6 +40,12 @@
 #include "user_interface/uiGlobals.h"
 #include "interfaces/settingsStorage.h"
 
+#define CODEPLUG_UPPER_TEXT __attribute__((section(".upper_text")))
+
+static CODEPLUG_UPPER_TEXT bool codeplugChannelsAreReadOnly(void)
+{
+	return settingsIsOptionBitSet(BIT_CHANNELS_ARE_READ_ONLY);
+}
 
 const int CODEPLUG_ADDR_EX_ZONE_BASIC = 0x8000;
 const int CODEPLUG_ADDR_EX_ZONE_INUSE_PACKED_DATA = 0x8010;
@@ -368,19 +376,545 @@ bool codeplugZoneGetDataForNumber(int zoneNum, CodeplugZone_t *returnBuf)
 	return false;
 }
 
-bool codeplugZoneAddChannelToZoneAndSave(int channelIndex, CodeplugZone_t *zoneBuf)
+CODEPLUG_UPPER_TEXT bool codeplugZoneAddChannelToZoneAndSave(int channelIndex, CodeplugZone_t *zoneBuf)
 {
-	if ((zoneBuf->NOT_IN_CODEPLUGDATA_numChannelsInZone < codeplugChannelsPerZone) && (zoneBuf->NOT_IN_CODEPLUGDATA_indexNumber != -1))
+	if (codeplugChannelsAreReadOnly() || (zoneBuf == NULL) ||
+			(zoneBuf->NOT_IN_CODEPLUGDATA_numChannelsInZone >= codeplugChannelsPerZone) ||
+			(zoneBuf->NOT_IN_CODEPLUGDATA_indexNumber == -1))
 	{
-		zoneBuf->channels[zoneBuf->NOT_IN_CODEPLUGDATA_numChannelsInZone++] = channelIndex;// add channel to zone, and increment numb channels in zone
-		zoneBuf->NOT_IN_CODEPLUGDATA_highestIndex = zoneBuf->NOT_IN_CODEPLUGDATA_numChannelsInZone;
-
-		// IMPORTANT. Write size is different from the size of the data, because it the zone struct contains properties not in the codeplug data
-		return EEPROM_Write(CODEPLUG_ADDR_EX_ZONE_LIST + (zoneBuf->NOT_IN_CODEPLUGDATA_indexNumber * (16 + (sizeof(uint16_t) * codeplugChannelsPerZone))),
-				(uint8_t *)zoneBuf, ((codeplugChannelsPerZone == 16) ? CODEPLUG_ZONE_DATA_ORIGINAL_STRUCT_SIZE : CODEPLUG_ZONE_DATA_OPENGD77_STRUCT_SIZE));
+		return false;
 	}
 
+	zoneBuf->channels[zoneBuf->NOT_IN_CODEPLUGDATA_numChannelsInZone++] = channelIndex;// add channel to zone, and increment numb channels in zone
+	zoneBuf->NOT_IN_CODEPLUGDATA_highestIndex = zoneBuf->NOT_IN_CODEPLUGDATA_numChannelsInZone;
+
+	// IMPORTANT. Write size is different from the size of the data, because it the zone struct contains properties not in the codeplug data
+	EEPROM_Write_t update = {
+		.address = CODEPLUG_ADDR_EX_ZONE_LIST + (zoneBuf->NOT_IN_CODEPLUGDATA_indexNumber *
+				(16 + (sizeof(uint16_t) * codeplugChannelsPerZone))),
+		.data = (const uint8_t *)zoneBuf,
+		.size = ((codeplugChannelsPerZone == 16) ? CODEPLUG_ZONE_DATA_ORIGINAL_STRUCT_SIZE : CODEPLUG_ZONE_DATA_OPENGD77_STRUCT_SIZE)
+	};
+	return EEPROM_WriteBatch(&update, 1U);
+}
+
+/*
+ * On-radio channel and zone codeplug operations adapted from the TA8BMO
+ * Special Edition implementation. Copyright (C) 2026 TA8BMO.
+ */
+// The in-use bitmap has 256 slots, but the last-used-channel table has only
+// CODEPLUG_ZONES_MAX entries. New zones stay within that table; existing
+// codeplugs may still contain zones in higher slots.
+#define CODEPLUG_ZONE_SLOT_COUNT     (CODEPLUG_EX_ZONE_INUSE_PACKED_DATA_SIZE * 8)
+#define CODEPLUG_ZONE_SLOT_ADDR(s)   (CODEPLUG_ADDR_EX_ZONE_LIST + ((s) * (16 + (sizeof(uint16_t) * codeplugChannelsPerZone))))
+#define CODEPLUG_ZONE_SLOT_SIZE      ((codeplugChannelsPerZone == 16) ? CODEPLUG_ZONE_DATA_ORIGINAL_STRUCT_SIZE : CODEPLUG_ZONE_DATA_OPENGD77_STRUCT_SIZE)
+
+static bool codeplugZoneSlotIsInUse(int slot)
+{
+	return (((codeplugZonesInUseCache[slot / 8] >> (slot % 8)) & 0x01) != 0);
+}
+
+// Create an empty zone after the last occupied slot when possible. Filling a
+// hole is safe too, but shifts the displayed numbers of zones above it.
+CODEPLUG_UPPER_TEXT int codeplugZoneCreate(const char *name)
+{
+	CodeplugZone_t zoneBuf;
+	int oldCount = codeplugZonesGetCount();
+	int currentSlot = -1;
+	int highest = -1;
+	int slot = -1;
+	int number = 0;
+
+	for (int s = 0, n = 0; s < CODEPLUG_ZONE_SLOT_COUNT; s++)
+	{
+		if (codeplugZoneSlotIsInUse(s))
+		{
+			if (n == nonVolatileSettings.currentZone)
+			{
+				currentSlot = s;
+			}
+			highest = s;
+			n++;
+		}
+	}
+
+	if ((highest + 1) < (int)CODEPLUG_ZONES_MAX)
+	{
+		slot = highest + 1;
+	}
+	else
+	{
+		for (int s = 0; s < (int)CODEPLUG_ZONES_MAX; s++)
+		{
+			if (codeplugZoneSlotIsInUse(s) == false)
+			{
+				slot = s;
+				break;
+			}
+		}
+	}
+
+	if (codeplugChannelsAreReadOnly() || (slot < 0) || (name == NULL) || (name[0] == 0))
+	{
+		return -1;
+	}
+
+	memset(&zoneBuf, 0, sizeof(zoneBuf));
+	codeplugUtilConvertStringToBuf((char *)name, zoneBuf.name, 16);
+
+	uint8_t inUseByte = codeplugZonesInUseCache[slot / 8] | (1U << (slot % 8));
+	EEPROM_Write_t updates[2] =
+	{
+		{
+			.address = CODEPLUG_ZONE_SLOT_ADDR(slot),
+			.data = (const uint8_t *)&zoneBuf,
+			.size = CODEPLUG_ZONE_SLOT_SIZE
+		},
+		{
+			.address = CODEPLUG_ADDR_EX_ZONE_INUSE_PACKED_DATA + (slot / 8),
+			.data = &inUseByte,
+			.size = sizeof(inUseByte)
+		}
+	};
+
+	if (EEPROM_WriteBatch(updates, sizeof(updates) / sizeof(updates[0])) == false)
+	{
+		return -1;
+	}
+	codeplugZonesInUseCache[slot / 8] = inUseByte;
+
+	codeplugSetLastUsedChannelInZone(slot, 0);
+	if ((nonVolatileSettings.currentZone >= (oldCount - 1)) || (currentSlot < 0))
+	{
+		// Keep All Channels selected as it moves to the end of the expanded list.
+		settingsSet(nonVolatileSettings.currentZone, (int16_t)oldCount);
+		settingsSaveIfNeeded(true);
+	}
+	else if (slot < currentSlot)
+	{
+		settingsSet(nonVolatileSettings.currentZone, (int16_t)(nonVolatileSettings.currentZone + 1));
+		settingsSaveIfNeeded(true);
+	}
+	codeplugSaveLastUsedChannelInZone();
+
+	for (int s = 0; s < slot; s++)
+	{
+		if (codeplugZoneSlotIsInUse(s))
+		{
+			number++;
+		}
+	}
+
+	return number;
+}
+
+static bool codeplugAllChannelsIndexSetUnused(int index)
+{
+	if ((index < CODEPLUG_CHANNELS_MIN) || (index > CODEPLUG_CHANNELS_MAX))
+	{
+		return false;
+	}
+
+	index--;
+	int channelBank = index / CODEPLUG_CHANNELS_PER_BANK;
+	int byteNo = (index % CODEPLUG_CHANNELS_PER_BANK) / 8;
+	int cacheOffset = index / 8;
+	uint8_t oldByte = codeplugAllChannelsCache[cacheOffset];
+	codeplugAllChannelsCache[cacheOffset] &= ~(1 << (index % 8));
+
+	if (channelBank == 0)
+	{
+		if (EEPROM_Write(CODEPLUG_ADDR_CHANNEL_HEADER_EEPROM + byteNo, &codeplugAllChannelsCache[cacheOffset], 1))
+		{
+			return true;
+		}
+	}
+	else if (SPI_Flash_write(FLASH_ADDRESS_OFFSET + CODEPLUG_ADDR_CHANNEL_HEADER_FLASH +
+			((channelBank - 1) * (CODEPLUG_CHANNELS_PER_BANK * CODEPLUG_CHANNEL_DATA_STRUCT_SIZE + 16)) + byteNo,
+			&codeplugAllChannelsCache[cacheOffset], 1))
+	{
+		return true;
+	}
+
+	codeplugAllChannelsCache[cacheOffset] = oldByte;
 	return false;
+}
+
+// Remove a channel from a zone while closing the gap. Keep its remembered
+// position on the same channel if possible, or move it back when entries shift.
+static CODEPLUG_UPPER_TEXT int codeplugZoneSlotRemoveChannelFromData(int slot, int channelIndex,
+		CodeplugZone_t *zoneBuf, int *lastUsed, int *newLastUsed)
+{
+	*lastUsed = ((slot < (int)CODEPLUG_ZONES_MAX) ? codeplugGetLastUsedChannelInZone(slot) : 0);
+	*newLastUsed = *lastUsed;
+	int kept = 0;
+	bool found = false;
+
+	for (int i = 0; i < codeplugChannelsPerZone; i++)
+	{
+		uint16_t ch = zoneBuf->channels[i];
+		if (ch == 0)
+		{
+			break;
+		}
+
+		if (ch == channelIndex)
+		{
+			found = true;
+			if (i < *lastUsed)
+			{
+				(*newLastUsed)--;
+			}
+			continue;
+		}
+
+		zoneBuf->channels[kept++] = ch;
+	}
+
+	if (found == false)
+	{
+		return 0;
+	}
+
+	for (int i = kept; i < codeplugChannelsPerZone; i++)
+	{
+		zoneBuf->channels[i] = 0;
+	}
+
+	if (slot < (int)CODEPLUG_ZONES_MAX)
+	{
+		if (*newLastUsed >= kept)
+		{
+			*newLastUsed = kept - 1;
+		}
+		if (*newLastUsed < 0)
+		{
+			*newLastUsed = 0;
+		}
+	}
+
+	return 1;
+}
+
+static CODEPLUG_UPPER_TEXT int codeplugZoneSlotRemoveChannel(int slot, int channelIndex, CodeplugZone_t *zoneBuf)
+{
+	if (EEPROM_Read(CODEPLUG_ZONE_SLOT_ADDR(slot), (uint8_t *)zoneBuf, CODEPLUG_ZONE_SLOT_SIZE) == false)
+	{
+		return -1;
+	}
+
+	int lastUsed;
+	int newLastUsed;
+	int removed = codeplugZoneSlotRemoveChannelFromData(slot, channelIndex, zoneBuf, &lastUsed, &newLastUsed);
+	if (removed <= 0)
+	{
+		return removed;
+	}
+
+	EEPROM_Write_t update = {
+		.address = CODEPLUG_ZONE_SLOT_ADDR(slot),
+		.data = (const uint8_t *)zoneBuf,
+		.size = CODEPLUG_ZONE_SLOT_SIZE
+	};
+	if (EEPROM_WriteBatch(&update, 1U) == false)
+	{
+		return -1;
+	}
+
+	if ((slot < (int)CODEPLUG_ZONES_MAX) && (newLastUsed != lastUsed))
+	{
+		codeplugSetLastUsedChannelInZone(slot, (int16_t)newLastUsed);
+	}
+
+	return 1;
+}
+
+static int codeplugZoneSlotForNumber(int zoneNum)
+{
+	for (int s = 0, n = 0; s < CODEPLUG_ZONE_SLOT_COUNT; s++)
+	{
+		if (codeplugZoneSlotIsInUse(s))
+		{
+			if (n == zoneNum)
+			{
+				return s;
+			}
+			n++;
+		}
+	}
+	return -1;
+}
+
+CODEPLUG_UPPER_TEXT bool codeplugZoneRemoveChannel(int zoneNum, int channelIndex)
+{
+	CodeplugZone_t zoneBuf;
+	int slot = codeplugZoneSlotForNumber(zoneNum);
+
+	if (codeplugChannelsAreReadOnly() || (slot < 0) ||
+			(codeplugZoneSlotRemoveChannel(slot, channelIndex, &zoneBuf) < 0))
+	{
+		return false;
+	}
+
+	return codeplugSaveLastUsedChannelInZone();
+}
+
+CODEPLUG_UPPER_TEXT bool codeplugZoneRename(int zoneNum, const char *name)
+{
+	CodeplugZone_t zoneBuf;
+	int slot = codeplugZoneSlotForNumber(zoneNum);
+
+	if (codeplugChannelsAreReadOnly() || (slot < 0) || (name == NULL) || (name[0] == 0) ||
+			(EEPROM_Read(CODEPLUG_ZONE_SLOT_ADDR(slot), (uint8_t *)&zoneBuf, CODEPLUG_ZONE_SLOT_SIZE) == false))
+	{
+		return false;
+	}
+
+	codeplugUtilConvertStringToBuf((char *)name, zoneBuf.name, 16);
+	EEPROM_Write_t update = {
+		.address = CODEPLUG_ZONE_SLOT_ADDR(slot),
+		.data = (const uint8_t *)&zoneBuf,
+		.size = CODEPLUG_ZONE_SLOT_SIZE
+	};
+	return EEPROM_WriteBatch(&update, 1U);
+}
+
+CODEPLUG_UPPER_TEXT bool codeplugZoneDelete(int zoneNum)
+{
+	int oldCount = codeplugZonesGetCount();
+	int slot = codeplugZoneSlotForNumber(zoneNum);
+	int current = nonVolatileSettings.currentZone;
+	int currentSlot = (((current >= 0) && (current < (oldCount - 1))) ? codeplugZoneSlotForNumber(current) : -1);
+
+	if (codeplugChannelsAreReadOnly() || (slot < 0))
+	{
+		return false;
+	}
+
+	uint8_t inUseByte = codeplugZonesInUseCache[slot / 8] & ~(1U << (slot % 8));
+	EEPROM_Write_t update = {
+		.address = CODEPLUG_ADDR_EX_ZONE_INUSE_PACKED_DATA + (slot / 8),
+		.data = &inUseByte,
+		.size = sizeof(inUseByte)
+	};
+	if (EEPROM_WriteBatch(&update, 1U) == false)
+	{
+		return false;
+	}
+	codeplugZonesInUseCache[slot / 8] = inUseByte;
+
+	if ((currentSlot < 0) || (currentSlot == slot))
+	{
+		settingsSet(nonVolatileSettings.currentZone, (int16_t)(oldCount - 2));
+		settingsSaveIfNeeded(true);
+	}
+	else if (slot < currentSlot)
+	{
+		settingsSet(nonVolatileSettings.currentZone, (int16_t)(current - 1));
+		settingsSaveIfNeeded(true);
+	}
+
+	return true;
+}
+
+// Existing boot-password storage is kept in the original CPS bytes so the
+// splash screen and codeplug readers continue to use the same setting.
+bool codeplugSetPasswordPin(int32_t pin, int len)
+{
+	uint8_t buf[6];
+	char digits[8];
+	int32_t limit = 1;
+
+	if ((len < 0) || (len > 6) || ((len > 0) && (pin < 0)) ||
+			(EEPROM_Read(CODEPLUG_ADDR_BOOT_PASSWORD_PIN + 1, buf, sizeof(buf)) == false))
+	{
+		return false;
+	}
+
+	for (int i = 0; i < len; i++)
+	{
+		limit *= 10;
+	}
+	if ((len > 0) && (pin >= limit))
+	{
+		return false;
+	}
+
+	memset(&buf[3], 0xFF, 3);
+	if (len > 0)
+	{
+		snprintf(digits, sizeof(digits), "%0*ld", len, (long)pin);
+		for (int i = 0; i < len; i++)
+		{
+			uint8_t digit = (uint8_t)(digits[i] - '0');
+			uint8_t *byte = &buf[3 + (i / 2)];
+			*byte = ((i % 2) == 0) ? (uint8_t)((*byte & 0x0F) | (digit << 4)) : (uint8_t)((*byte & 0xF0) | digit);
+		}
+		buf[0] |= 0x01;
+	}
+	else
+	{
+		buf[0] &= (uint8_t)~0x01;
+	}
+
+	return EEPROM_Write(CODEPLUG_ADDR_BOOT_PASSWORD_PIN + 1, buf, sizeof(buf));
+}
+
+static CODEPLUG_UPPER_TEXT bool codeplugZoneRemoveChannelForDelete(int channelIndex)
+{
+	uint32_t firstZoneAddress = CODEPLUG_ZONE_SLOT_ADDR(0);
+	uint32_t zonesEnd = CODEPLUG_ZONE_SLOT_ADDR(CODEPLUG_ZONE_SLOT_COUNT - 1) + CODEPLUG_ZONE_SLOT_SIZE;
+	uint32_t firstSector = firstZoneAddress & ~(4096U - 1U);
+	uint32_t lastSector = (zonesEnd - 1U) & ~(4096U - 1U);
+	CodeplugZone_t zoneBuf;
+	CodeplugZone_t pendingZone;
+	int pendingSlot = -1;
+	bool lastUsedUpdated[CODEPLUG_ZONES_MAX] = { false };
+	int lastUsedValues[CODEPLUG_ZONES_MAX] = { 0 };
+
+	for (uint32_t sectorAddress = firstSector; sectorAddress <= lastSector; sectorAddress += 4096U)
+	{
+		uint32_t sectorEnd = sectorAddress + 4096U;
+		if (SPI_Flash_read(sectorAddress, SPI_Flash_sectorbuffer, 4096) == false)
+		{
+			return false;
+		}
+
+		bool sectorChanged = false;
+		if (pendingSlot >= 0)
+		{
+			uint32_t address = CODEPLUG_ZONE_SLOT_ADDR(pendingSlot);
+			uint32_t recordEnd = address + CODEPLUG_ZONE_SLOT_SIZE;
+			uint32_t copyStart = ((address > sectorAddress) ? address : sectorAddress);
+			uint32_t copyEnd = ((recordEnd < sectorEnd) ? recordEnd : sectorEnd);
+			if (copyStart < copyEnd)
+			{
+				memcpy(SPI_Flash_sectorbuffer + (copyStart - sectorAddress),
+						((uint8_t *)&pendingZone) + (copyStart - address), copyEnd - copyStart);
+				sectorChanged = true;
+			}
+			pendingSlot = -1;
+		}
+
+		for (int slot = 0; slot < CODEPLUG_ZONE_SLOT_COUNT; slot++)
+		{
+			uint32_t address = CODEPLUG_ZONE_SLOT_ADDR(slot);
+			if (((address & ~(4096U - 1U)) != sectorAddress) || (codeplugZoneSlotIsInUse(slot) == false))
+			{
+				continue;
+			}
+
+			if (EEPROM_Read(address, (uint8_t *)&zoneBuf, CODEPLUG_ZONE_SLOT_SIZE) == false)
+			{
+				return false;
+			}
+
+			int lastUsed;
+			int newLastUsed;
+			int removed = codeplugZoneSlotRemoveChannelFromData(slot, channelIndex,
+					&zoneBuf, &lastUsed, &newLastUsed);
+			if (removed < 0)
+			{
+				return false;
+			}
+			if (removed == 0)
+			{
+				continue;
+			}
+
+			uint32_t recordEnd = address + CODEPLUG_ZONE_SLOT_SIZE;
+			uint32_t copyStart = ((address > sectorAddress) ? address : sectorAddress);
+			uint32_t copyEnd = ((recordEnd < sectorEnd) ? recordEnd : sectorEnd);
+			memcpy(SPI_Flash_sectorbuffer + (copyStart - sectorAddress),
+					((uint8_t *)&zoneBuf) + (copyStart - address), copyEnd - copyStart);
+			sectorChanged = true;
+
+			if (recordEnd > sectorEnd)
+			{
+				pendingZone = zoneBuf;
+				pendingSlot = slot;
+			}
+			if ((slot < (int)CODEPLUG_ZONES_MAX) && (newLastUsed != lastUsed))
+			{
+				lastUsedUpdated[slot] = true;
+				lastUsedValues[slot] = newLastUsed;
+			}
+		}
+
+		if (sectorChanged)
+		{
+			SPI_Flash_Write_t update = {
+				.address = sectorAddress,
+				.data = SPI_Flash_sectorbuffer,
+				.size = 4096U
+			};
+			if (SPI_Flash_writeBatch(&update, 1U) == false)
+			{
+				return false;
+			}
+
+			for (int slot = 0; slot < (int)CODEPLUG_ZONES_MAX; slot++)
+			{
+				if (lastUsedUpdated[slot] && ((CODEPLUG_ZONE_SLOT_ADDR(slot) & ~(4096U - 1U)) == sectorAddress))
+				{
+					codeplugSetLastUsedChannelInZone(slot, (int16_t)lastUsedValues[slot]);
+					lastUsedUpdated[slot] = false;
+				}
+			}
+		}
+	}
+
+	return true;
+}
+
+CODEPLUG_UPPER_TEXT bool codeplugChannelDelete(int channelIndex)
+{
+	if (codeplugChannelsAreReadOnly() || (codeplugAllChannelsIndexIsInUse(channelIndex) == false))
+	{
+		return false;
+	}
+
+	// Remove field-tool references before making this channel number available again.
+#if defined(HAS_FIELD_TOOLS)
+	if (fieldDataClearChannelReferences(channelIndex) == false)
+	{
+		return false;
+	}
+#endif
+
+	// One full-sector RMW covers all zone-record changes in a sector. A failed
+	// write leaves the channel allocated so deletion can be retried.
+	if (codeplugZoneRemoveChannelForDelete(channelIndex) == false)
+	{
+		return false;
+	}
+
+	if (codeplugAllChannelsIndexSetUnused(channelIndex) == false)
+	{
+		return false;
+	}
+
+	codeplugAllChannelsInitCache();
+	int allLast = codeplugGetLastUsedChannelInZone(-1);
+	if (codeplugAllChannelsIndexIsInUse(allLast) == false)
+	{
+		int next = CODEPLUG_CHANNELS_MIN;
+		for (int i = 1; i <= CODEPLUG_CHANNELS_MAX; i++)
+		{
+			int candidate = (((channelIndex - 1 + i) % CODEPLUG_CHANNELS_MAX) + 1);
+			if (codeplugAllChannelsIndexIsInUse(candidate))
+			{
+				next = candidate;
+				break;
+			}
+		}
+		codeplugSetLastUsedChannelInZone(-1, (int16_t)next);
+	}
+
+	// The channel header is already cleared at this point. A failed LUCZ write
+	// must not make callers believe the channel can still be deleted/retried.
+	codeplugSaveLastUsedChannelInZone();
+	return (codeplugAllChannelsIndexIsInUse(channelIndex) == false);
 }
 
 static uint16_t codeplugAllChannelsGetCount(void)
@@ -418,9 +952,10 @@ bool codeplugAllChannelsIndexIsInUse(int index)
 	return false;
 }
 
-void codeplugAllChannelsIndexSetUsed(int index)
+CODEPLUG_UPPER_TEXT void codeplugAllChannelsIndexSetUsed(int index)
 {
-	if ((index >= CODEPLUG_CHANNELS_MIN) && (index <= CODEPLUG_CHANNELS_MAX))
+	if (codeplugChannelsAreReadOnly() == false &&
+			(index >= CODEPLUG_CHANNELS_MIN) && (index <= CODEPLUG_CHANNELS_MAX))
 	{
 		index--;
 		int channelBank = (index / CODEPLUG_CHANNELS_PER_BANK);
@@ -1312,6 +1847,54 @@ void codeplugGetRadioName(char *buf)
 	codeplugUtilConvertBufToString(buf, buf, 8);
 }
 
+bool codeplugSetRadioName(const char *name)
+{
+	if (name == NULL)
+	{
+		return false;
+	}
+
+	uint8_t buf[8];
+	memset(buf, 0xFF, sizeof(buf));
+	for (int i = 0; (i < (int)sizeof(buf)) && (name[i] != 0); i++)
+	{
+		buf[i] = (uint8_t)name[i];
+	}
+	return EEPROM_Write(CODEPLUG_ADDR_USER_CALLSIGN, buf, sizeof(buf));
+}
+
+CODEPLUG_UPPER_TEXT bool codeplugSetUserIdentity(const char *name, uint32_t dmrId)
+{
+	if (name == NULL)
+	{
+		return false;
+	}
+
+	uint8_t radioName[8];
+	uint32_t encodedId = byteSwap32(int2bcd(dmrId));
+
+	memset(radioName, 0xFF, sizeof(radioName));
+	for (int i = 0; (i < (int)sizeof(radioName)) && (name[i] != 0); i++)
+	{
+		radioName[i] = (uint8_t)name[i];
+	}
+
+	EEPROM_Write_t updates[2] =
+	{
+		{
+			.address = CODEPLUG_ADDR_USER_CALLSIGN,
+			.data = radioName,
+			.size = sizeof(radioName)
+		},
+		{
+			.address = CODEPLUG_ADDR_USER_DMRID,
+			.data = (const uint8_t *)&encodedId,
+			.size = sizeof(encodedId)
+		}
+	};
+	return EEPROM_WriteBatch(updates, sizeof(updates) / sizeof(updates[0]));
+}
+
 // Max length the user can enter is 16. Hence buf must be 17 chars to allow for the termination
 void codeplugGetBootScreenData(char *line1, char *line2, uint8_t *displayType)
 {
@@ -1794,16 +2377,27 @@ int16_t codeplugSetLastUsedChannelInCurrentZone(int16_t channelNum)
 	return (codeplugSetLastUsedChannelInZone(currentZone.NOT_IN_CODEPLUGDATA_indexNumber, channelNum));
 }
 
-bool codeplugSaveLastUsedChannelInZone(void)
+CODEPLUG_UPPER_TEXT bool codeplugSaveLastUsedChannelInZone(void)
 {
 #if ! defined(PLATFORM_RD5R)
 	if (lastUsedChannelInZoneHasChanged)
 	{
 		uint8_t header[4] = { 'L', 'U', 'C', 'Z' };
+		EEPROM_Write_t updates[2] =
+		{
+			{
+				.address = CODEPLUG_ADDR_LUCZ,
+				.data = header,
+				.size = sizeof(header)
+			},
+			{
+				.address = CODEPLUG_ADDR_LUCZ + sizeof(header),
+				.data = (const uint8_t *)&lastUsedChannelInZoneData,
+				.size = sizeof(lastUsedChannelInZoneData)
+			}
+		};
 
-		lastUsedChannelInZoneHasChanged = ! (EEPROM_Write(CODEPLUG_ADDR_LUCZ, (uint8_t *)&header, 4) &&
-				EEPROM_Write(CODEPLUG_ADDR_LUCZ + 4,
-						(uint8_t *)&lastUsedChannelInZoneData, sizeof(lastUsedChannelInZoneData)));
+		lastUsedChannelInZoneHasChanged = !EEPROM_WriteBatch(updates, sizeof(updates) / sizeof(updates[0]));
 
 		return !lastUsedChannelInZoneHasChanged;
 	}

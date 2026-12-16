@@ -35,7 +35,7 @@
 #else
 #define LANGUAGE_TAG_MAGIC_NUMBER { 'G', 'D', '7', '7' }, { 'L', 'A', 'N', 'G' } // Never change this tag.
 #endif
-#define LANGUAGE_TAG_VERSION      { 0x00, 0x00, 0x00, 0x0A } // Bump the version each time the language struct is changed
+#define LANGUAGE_TAG_VERSION      { 0x00, 0x00, 0x00, 0x0C } // Bump after adding APRS SSID field
 
 typedef struct
 {
@@ -348,6 +348,8 @@ typedef struct
    const char aprs_replies[LANGUAGE_TEXTS_LENGTH];// Fork: APRS options entry: canned message texts
    const char aprs_global[LANGUAGE_TEXTS_LENGTH];// Fork: APRS options entry: global beacon profile
    const char global_squelch[LANGUAGE_TEXTS_LENGTH];// MaxLen: 16 including ':' and .on or .off
+   const char radio_setup[LANGUAGE_TEXTS_LENGTH];// Fork: main-menu label and title for on-radio channel/zone settings
+   const char aprs_ssid[LANGUAGE_TEXTS_LENGTH];// Fork: APRS options entry: sender SSID modifier
 } stringsTable_t;
 
 #endif // _OPENGD77_UILANGUAGE_H_

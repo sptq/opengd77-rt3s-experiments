@@ -87,8 +87,8 @@ SECTIONS
     . = ALIGN(4);
     /* Fork: the field tool screens go after the codec (.upper_text below), as the code
        before the fixed codec address is full. Keep this list the same as in .rodata and .upper_text. */
-    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o) .text)
-    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o) .text*)
+    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o *menuChannelZone.o) .text)
+    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o *menuChannelZone.o) .text*)
     *(.glue_7)         /* glue arm to thumb code */
     *(.glue_7t)        /* glue thumb to arm code */
     *(.eh_frame)
@@ -104,8 +104,8 @@ SECTIONS
   .rodata :
   {
     . = ALIGN(4);
-    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o) .rodata)
-    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o) .rodata*)
+    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o *menuChannelZone.o) .rodata)
+    *(EXCLUDE_FILE(*menuSked.o *menuWaypoints.o *sked.o *skedMath.o *menuNetControl.o *netControl.o *netRoster.o *menuPACE.o *menuCoverage.o *menuRadioCheck.o *menuPosition.o *menuEventLog.o *menuDmrSms.o *menuDecoders.o *menuChannelZone.o) .rodata*)
     . = ALIGN(4);
   } >FLASH
 
@@ -161,7 +161,8 @@ SECTIONS
 	    KEEP(*(.codec_bin_section_1))
 	} >FLASH AT>FLASH
 
-  /* Fork: code and constants of the field tool screens, after the codec (see .text) */
+  /* Fork: code and constants of the field tools, shortcut help, and explicitly
+     placed persistence routines, after the codec (see .text). Do not move codeplug.o wholesale. */
   .upper_text :
   {
     . = ALIGN(4);
@@ -179,7 +180,8 @@ SECTIONS
     *menuEventLog.o(.text .text* .rodata .rodata*)
     *menuDmrSms.o(.text .text* .rodata .rodata*)
     *menuDecoders.o(.text .text* .rodata .rodata*)
-    *(.upper_text)
+    *menuChannelZone.o(.text .text* .rodata .rodata*)
+    *(.upper_text .upper_text.*)
     . = ALIGN(4);
   } >FLASH
 
