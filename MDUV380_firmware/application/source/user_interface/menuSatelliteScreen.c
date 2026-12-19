@@ -2143,6 +2143,12 @@ CodeplugChannel_t *menuSatelliteBorrowChannelData(void)
 	return &satelliteChannelData;
 }
 
+void menuSatelliteGetAzEl(int *azimuth, int *elevation)
+{
+	*azimuth = currentSatelliteResults.azimuthAsInteger;
+	*elevation = currentSatelliteResults.elevationAsInteger;
+}
+
 const char *menuSatelliteActiveName(void)
 {
 	return ((currentActiveSatellite != NULL) ? currentActiveSatellite->name : "");

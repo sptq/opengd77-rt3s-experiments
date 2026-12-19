@@ -264,6 +264,7 @@ void menuSatelliteSetFullReload(void);
 bool menuSatelliteDopplerAvailable(void);
 void menuSatelliteDopplerTick(void); // once a second
 const char *menuSatelliteActiveName(void);
+void menuSatelliteGetAzEl(int *azimuth, int *elevation); // of the last Doppler retune, in degrees
 CodeplugChannel_t *menuSatelliteBorrowChannelData(void); // only while the satellite screen is not on the menu stack
 void menuSystemMenuIncrement(int32_t *O, int32_t M);
 void menuSystemMenuDecrement(int32_t *O, int32_t M);
