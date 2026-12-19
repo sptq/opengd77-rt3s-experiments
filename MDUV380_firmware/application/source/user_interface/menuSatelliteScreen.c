@@ -2019,7 +2019,8 @@ void menuSatelliteScreenClearPredictions(bool reloadKeps)
 		loadKeps();
 	}
 
-	currentActiveSatellite = &satelliteDataNative[0];
+	// Fork: keep the selected satellite (the SSTV screen opened from this one keeps retuning it)
+	currentActiveSatellite = &satelliteDataNative[((uiDataGlobal.SatelliteAndAlarmData.currentSatellite < numSatellitesLoaded) ? uiDataGlobal.SatelliteAndAlarmData.currentSatellite : 0)];
 
 	uiDataGlobal.SatelliteAndAlarmData.alarmType = ALARM_TYPE_NONE;
 }
