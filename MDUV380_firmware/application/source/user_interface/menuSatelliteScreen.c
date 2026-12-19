@@ -1523,6 +1523,18 @@ static void handleEvent(uiEvent_t *ev)
 
 	if (ev->keys.event & KEY_MOD_PRESS)
 	{
+		// Fork: SK1 + LEFT / RIGHT (the rotary on the RT3S) sets the FM squelch in every view,
+		// also where LEFT / RIGHT alone step the passes. The same keys work on the SSTV screen.
+		if (BUTTONCHECK_DOWN(ev, BUTTON_SK1) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2) == 0) &&
+				((ev->keys.key == KEY_LEFT) || (ev->keys.key == KEY_RIGHT) ||
+						(ev->keys.key == KEY_ROTARY_DECREMENT) || (ev->keys.key == KEY_ROTARY_INCREMENT)))
+		{
+			trxStepAnalogSquelch((((ev->keys.key == KEY_RIGHT) || (ev->keys.key == KEY_ROTARY_INCREMENT)) ? +1 : -1));
+			announceItem(PROMPT_SQUENCE_SQUELCH, PROMPT_THRESHOLD_3);
+			uiNotificationShow(NOTIFICATION_TYPE_SQUELCH, NOTIFICATION_ID_SQUELCH, 1000, NULL, true);
+			return;
+		}
+
 		switch(ev->keys.key)
 		{
 			case KEY_GREEN:

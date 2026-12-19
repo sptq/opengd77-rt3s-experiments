@@ -70,6 +70,7 @@ static uint32_t customFreq = 0U;           // typed frequency (10 Hz units), 0: 
 static bool entering = false;              // typing a frequency
 static char entry[SSTV_ENTRY_DIGITS + 1U];
 static uint8_t entryLen = 0U;
+static bool sk1Used = false;              // SK1 held for the squelch: its release does not say the state
 
 static uint32_t presetFreq(uint8_t p)
 {
@@ -611,6 +612,7 @@ static void exitCallback(void *data)
 #endif
 	aprsRxSetSstv(false, NULL);
 	aprsRxSetMonitor(false);
+	sk1Used = false;
 	if ((doppler == false) && (preset != 0U))
 	{
 		restoreChannel();
@@ -730,6 +732,28 @@ menuStatus_t menuSSTV(uiEvent_t *ev, bool isFirstRun)
 
 	if (ev->hasEvent)
 	{
+		if ((ev->events & BUTTON_EVENT) && (BUTTONCHECK_DOWN(ev, BUTTON_SK1) == 0) && sk1Used)
+		{
+			sk1Used = false; // SK1 released after setting the squelch
+			if (BUTTONCHECK_SHORTUP(ev, BUTTON_SK1))
+			{
+				return MENU_STATUS_SUCCESS;
+			}
+		}
+
+		// Fork: SK1 + LEFT / RIGHT (the rotary on the RT3S) sets the FM squelch, as on the satellite screen
+		if ((ev->events & KEY_EVENT) && (ev->keys.event & KEY_MOD_PRESS) &&
+				BUTTONCHECK_DOWN(ev, BUTTON_SK1) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2) == 0) &&
+				((ev->keys.key == KEY_LEFT) || (ev->keys.key == KEY_RIGHT) ||
+						(ev->keys.key == KEY_ROTARY_DECREMENT) || (ev->keys.key == KEY_ROTARY_INCREMENT)))
+		{
+			sk1Used = true;
+			trxStepAnalogSquelch((((ev->keys.key == KEY_RIGHT) || (ev->keys.key == KEY_ROTARY_INCREMENT)) ? +1 : -1));
+			announceItem(PROMPT_SQUENCE_SQUELCH, PROMPT_THRESHOLD_3);
+			uiNotificationShow(NOTIFICATION_TYPE_SQUELCH, NOTIFICATION_ID_SQUELCH, 1000, NULL, true);
+			return MENU_STATUS_SUCCESS;
+		}
+
 		if ((ev->events & BUTTON_EVENT) && BUTTONCHECK_SHORTUP(ev, BUTTON_SK1) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2) == 0) &&
 				(ev->keys.key == 0) && (nonVolatileSettings.audioPromptMode >= AUDIO_PROMPT_MODE_VOICE_THRESHOLD))
 		{
