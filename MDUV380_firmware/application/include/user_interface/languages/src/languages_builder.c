@@ -33,7 +33,6 @@
 #include <stddef.h>
 #include <string.h>
 #include <unistd.h>
-#include <inttypes.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -110,6 +109,68 @@ const stringsTable_t languages[]=
      romanianLanguage,
 };
 
+#if defined(LANGUAGE_HAS_RADIO_GUIDE)
+// Keep this order in sync with languages[] above.
+static const radioGuideTextTable_t guideTables[] = {
+	{
+#include "../radio_guide/catalan.inc"
+	},
+	{
+#include "../radio_guide/danish.inc"
+	},
+	{
+#include "../radio_guide/french.inc"
+	},
+	{
+#include "../radio_guide/german.inc"
+	},
+	{
+#include "../radio_guide/italian.inc"
+	},
+	{
+#include "../radio_guide/portuguese.inc"
+	},
+	{
+#include "../radio_guide/spanish.inc"
+	},
+	{
+#include "../radio_guide/finnish.inc"
+	},
+	{
+#include "../radio_guide/polish.inc"
+	},
+	{
+#include "../radio_guide/turkish.inc"
+	},
+	{
+#include "../radio_guide/czech.inc"
+	},
+	{
+#include "../radio_guide/dutch.inc"
+	},
+	{
+#include "../radio_guide/slovenian.inc"
+	},
+	{
+#include "../radio_guide/portugues_brazil.inc"
+	},
+	{
+#include "../radio_guide/swedish.inc"
+	},
+	{
+#include "../radio_guide/hungarian.inc"
+	},
+	{
+#include "../radio_guide/croatian.inc"
+	},
+	{
+#include "../radio_guide/romanian.inc"
+	},
+};
+_Static_assert(sizeof(guideTables) / sizeof(guideTables[0]) ==
+		sizeof(languages) / sizeof(languages[0]), "language and guide counts must match");
+#endif
+
 const char *languageEnglishNames[] =
 {
      "Catalan",
@@ -133,7 +194,8 @@ const char *languageEnglishNames[] =
 };
 
 
-static bool CreateLanguageFile(const stringsTable_t *language, const char *filename)
+static bool CreateLanguageFile(const stringsTable_t *language, const void *guide,
+		size_t guideSize, const char *filename)
 {
      int fd = -1;
 
@@ -150,6 +212,13 @@ static bool CreateLanguageFile(const stringsTable_t *language, const char *filen
 	  return false;
      }
 
+     if (guideSize && (write(fd, guide, guideSize) != (ssize_t)guideSize))
+     {
+	  perror("write guide");
+	  close(fd);
+	  return false;
+     }
+
      if ((fd != -1) && (close(fd) == -1))
      {
 	  perror("close");
@@ -162,9 +231,9 @@ static bool CreateLanguageFile(const stringsTable_t *language, const char *filen
 
 static void checkLanguage(const stringsTable_t *l, const char *name)
 {
-     size_t len = sizeof(stringsTable_t) - (sizeof(*l->magicNumber));
+     size_t len = sizeof(stringsTable_t) - sizeof(l->magicNumber);
      char buffer[LANGUAGE_TEXTS_LENGTH + 1];
-     char *p = (char *)l->LANGUAGE_NAME;
+     const char *p = l->LANGUAGE_NAME;
      bool hasError = false;
 
      fprintf(stdout, "Checking '%s' language...\n", name);
@@ -178,8 +247,8 @@ static void checkLanguage(const stringsTable_t *l, const char *name)
 	  {
 	       //fprintf(stdout, "                                                   1      \\0\n");
 	       //fprintf(stdout, "                                          1234567890123456\n");
-	       fprintf(stdout, "  > LENGTH ERROR in member #%3" PRIu64 " / %3" PRIu64 ":  ", i + 1, (len / LANGUAGE_TEXTS_LENGTH));
-	       fprintf(stdout, " '%-*s' len: >= %" PRIu64 " (max: %u)\n", LANGUAGE_TEXTS_LENGTH, buffer, strlen(buffer), (LANGUAGE_TEXTS_LENGTH - 1));
+	       fprintf(stdout, "  > LENGTH ERROR in member #%3zu / %3zu:  ", i + 1, (len / LANGUAGE_TEXTS_LENGTH));
+	       fprintf(stdout, " '%-*s' len: >= %zu (max: %u)\n", LANGUAGE_TEXTS_LENGTH, buffer, strlen(buffer), (LANGUAGE_TEXTS_LENGTH - 1));
 
 	       hasError = true;
 	  }
@@ -197,6 +266,8 @@ static void checkLanguage(const stringsTable_t *l, const char *name)
 
 static void checkLanguages(void)
 {
+     fprintf(stdout, "Language table size: %zu bytes\n", sizeof(stringsTable_t));
+
      // English
      checkLanguage(&englishLanguage, "English");
 
@@ -228,7 +299,11 @@ static void CreateAllLanguageFiles(void)
 
 	  snprintf(filename, sizeof(filename), "%s.gla", languageEnglishNames[i]);
 
-	  if (CreateLanguageFile(&languages[i], filename) == false)
+#if defined(LANGUAGE_HAS_RADIO_GUIDE)
+	  if (CreateLanguageFile(&languages[i], guideTables[i], sizeof(guideTables[i]), filename) == false)
+#else
+	  if (CreateLanguageFile(&languages[i], NULL, 0, filename) == false)
+#endif
 	  {
 	       abort();
 	  }
@@ -281,5 +356,5 @@ int main(int argc, char **argv)
      }
 
 
-     return 0;
+     return (languagesInError ? EXIT_FAILURE : EXIT_SUCCESS);
 }
