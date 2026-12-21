@@ -14,6 +14,7 @@
 #include "functions/aprsRxDecoder.h"
 #include "functions/sstvRx.h"
 #include "functions/pocsagRx.h"
+#include "functions/pocsagRic.h"
 
 #define APRS_RX_HISTORY_SIZE   8U
 #define APRS_RX_STORED_LEN     200U // longer frames are kept truncated (typical APRS frames are < 150 bytes)
@@ -167,11 +168,13 @@ void aprsRxStqcClear(void);
 void aprsRxStqcFormat(const aprsRxStqcCall_t *call, char *buf, uint32_t size);
 
 // POCSAG pages (receive only), newest first. Decoded from the same FM RX audio as APRS / DTMF / CW.
-#define APRS_RX_POCSAG_PAGES  6U
+#define APRS_RX_POCSAG_PAGES  2U
 typedef struct
 {
 	uint32_t          ms;    // ticksGetMillis() when received
 	pocsagRxMessage_t page;
+	int8_t            ownSlot; // slot of the RIC in the saved list (functions/pocsagRic.h), -1: not in the list
+	char              ownName[POCSAG_RIC_NAME_LEN + 1];
 } aprsRxPocsag_t;
 uint32_t aprsRxPocsagCount(void);
 const aprsRxPocsag_t *aprsRxPocsagGet(uint32_t index);

@@ -4,7 +4,7 @@ APP    := ../../application
 CFLAGS := -O2 -Wall -Wno-misleading-indentation -I$(APP)/include
 
 .PHONY: all clean
-all: test_decoder test_parse test_tones test_sstv test_text test_sstv_store test_net test_batt test_sked test_dmr_rx_agc test_emcom_distance test_stqc test_dmr_sms test_gps test_schedule test_pocsag
+all: test_decoder test_parse test_tones test_sstv test_text test_sstv_store test_net test_batt test_sked test_dmr_rx_agc test_emcom_distance test_stqc test_dmr_sms test_gps test_schedule test_pocsag test_pocsag_ric test_field_pocsag
 
 	./test_decoder
 	./test_parse
@@ -22,6 +22,8 @@ all: test_decoder test_parse test_tones test_sstv test_text test_sstv_store test
 	./test_gps
 	./test_schedule
 	./test_pocsag
+	./test_pocsag_ric
+	./test_field_pocsag
 
 test_decoder: test_decoder.c $(APP)/source/functions/aprsRxDecoder.c
 	$(CC) $(CFLAGS) -o $@ $^ -lm
@@ -66,10 +68,16 @@ test_gps: test_gps.c $(APP)/source/interfaces/gps.c
 	$(CC) -Istubs/gps $(CFLAGS) -DSTM32F405xx -DPLATFORM_MDUV380 -DHAS_GPS -Wno-parentheses -o $@ test_gps.c -lm
 
 test_pocsag: test_pocsag.c $(APP)/source/functions/pocsagRx.c
-	$(CC) $(CFLAGS) -std=gnu11 -o $@ $^ -lm
+	$(CC) $(CFLAGS) -std=gnu11 -DPOCSAG_RX_TEST_TABLE -o $@ $^ -lm
+
+test_pocsag_ric: test_pocsag_ric.c $(APP)/source/functions/pocsagRic.c
+	$(CC) $(CFLAGS) -std=gnu11 -o $@ $^
+
+test_field_pocsag: test_field_pocsag.c $(APP)/source/functions/fieldData.c $(APP)/source/functions/pocsagRic.c $(APP)/source/functions/aprsText.c $(APP)/source/functions/skedMath.c
+	$(CC) $(CFLAGS) -std=gnu11 -DPLATFORM_MDUV380 -Istubs -Istubs/flash -o $@ $^ -lm
 
 test_schedule: test_schedule.c $(APP)/include/functions/aprsSchedule.h
 	$(CC) $(CFLAGS) -std=c11 -Wextra -Werror -pedantic -o $@ $<
 
 clean:
-	rm -f test_pocsag test_stqc test_dmr_sms test_decoder test_parse test_tones test_sstv test_text test_sstv_store test_net test_batt test_sked test_dmr_rx_agc test_emcom_distance test_gps test_schedule
+	rm -f test_field_pocsag test_pocsag_ric test_pocsag test_stqc test_dmr_sms test_decoder test_parse test_tones test_sstv test_text test_sstv_store test_net test_batt test_sked test_dmr_rx_agc test_emcom_distance test_gps test_schedule

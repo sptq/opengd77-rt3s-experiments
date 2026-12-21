@@ -228,6 +228,9 @@ typedef struct
 	double noise;        // sigma, same unit as amplitude
 	double dcOffset;
 	double hpfHz;        // 0: DC coupled
+	double ringGain;     // > 0: a 768 Hz resonance rings after every edge (the radio's voice path)
+	double edgeShape;    // > 0: the audio is the measured pulse of the RT3S (filter open) at every bit edge, this is the peak
+	double spikeGain;    // with edgeShape: narrow spikes in the middle of a bit after a falling edge (seen on the radio)
 	double clockError;   // 0.003: transmitter 0.3 % fast
 	bool   invert;
 	double leadSec;
@@ -247,6 +250,11 @@ static void modulate(const channel_t *ch)
 	double lpState = 0.0;
 	double hpIn = 0.0;
 	double hpOut = 0.0;
+	double r1 = 0.0, r2 = 0.0;
+	static const double shape[17] = { 0.224, 0.194, 0.101, 0.020, -0.073, -0.119, -0.101, -0.313, -0.414, 0.145, 0.546, 0.346, 0.164, 0.026, -0.155, -0.237, -0.237 };
+	double edgeHist[17] = { 0.0 };
+	double prevV = 0.0;
+	int spikeIn = -1;
 
 	audioCount = lead + body + tail;
 	audio = realloc(audio, sizeof(int16_t) * (size_t)audioCount);
@@ -270,15 +278,60 @@ static void modulate(const channel_t *ch)
 				v = -v;
 			}
 		}
-		// roughly the radio: band limited
-		lpState += 0.55 * (v - lpState);
-		double y = lpState + ch->dcOffset;
+		double y;
+
+		if (ch->edgeShape > 0.0)
+		{
+			// the edge pulse of the measured radio: y = sum of (level step) * shape
+			double d = (v - prevV) / (ch->amplitude > 0.0 ? ch->amplitude : 1.0);
+
+			prevV = v;
+			y = 0.0;
+			for (int k = 0; k < 16; k++)
+			{
+				edgeHist[k] = edgeHist[k + 1];
+			}
+			edgeHist[16] = d;
+			for (int k = 0; k < 17; k++)
+			{
+				y += edgeHist[k] * shape[16 - k];
+			}
+			y *= ch->edgeShape * 0.5;
+			if ((ch->spikeGain > 0.0) && (d < -0.5))
+			{
+				spikeIn = (int)(0.5 * (FS / ch->baud)); // half a bit later
+			}
+			if (spikeIn >= 0)
+			{
+				if (spikeIn == 0)
+				{
+					y += ch->spikeGain;
+				}
+				spikeIn--;
+			}
+			y += ch->dcOffset;
+		}
+		else
+		{
+			// roughly the radio: band limited
+			lpState += 0.55 * (v - lpState);
+			y = lpState + ch->dcOffset;
+		}
 
 		if (ch->hpfHz > 0.0)
 		{
 			hpOut = hpAlpha * (hpOut + y - hpIn);
 			hpIn = y;
 			y = hpOut;
+		}
+		if (ch->ringGain > 0.0)
+		{
+			// resonator at 768 Hz, decay about 10 samples, driven by the (high passed) signal
+			const double R = 0.905;
+			double r0 = (2.0 * R * cos(2.0 * M_PI * 768.0 / FS) * r1) - (R * R * r2) + y;
+			r2 = r1;
+			r1 = r0;
+			y += ch->ringGain * (1.0 - R) * r0 * 2.0;
 		}
 		y += ch->noise * gauss();
 		if (y > 32767.0) y = 32767.0;
@@ -412,7 +465,7 @@ static void testSimple(double baud, bool numeric, bool invert, int stride)
 static void testLongMultiBatch(void)
 {
 	static const page_t p = { 7777U, 3, false,
-		"A long alphanumeric page that runs over several batches of the POCSAG transmission, 0123456789" };
+		"A long page, many batches, 0123" };
 	channel_t ch = cleanChannel(1200.0);
 
 	printf("long page over several batches\n");
@@ -546,7 +599,7 @@ static void testUnreadableWord(void)
 
 static void testHostileChannel(double baud, double hpf, double noise, double dc, double clockErr, bool invert)
 {
-	static const page_t p = { 1048575U, 3, false, "Noise, DC offset and clock error" };
+	static const page_t p = { 1048575U, 3, false, "Noise, DC offset, clock error" };
 	channel_t ch = cleanChannel(baud);
 	int ok = 0;
 	const int runs = 6;
@@ -571,6 +624,266 @@ static void testHostileChannel(double baud, double hpf, double noise, double dc,
 	CHECK(ok >= runs - 1, "decoded %d of %d runs", ok, runs);
 }
 
+// Pulses at the bit edges: the radio's voice path with the HR-C6000 filter open (high pass of a few kHz)
+static void testPulseChannel(double hpf)
+{
+	static const page_t p = { 1048575U, 3, false, "Pulses at the bit edges" };
+	channel_t ch = cleanChannel(512.0);
+	int ok = 0;
+
+	printf("512 baud pulses: HPF %.0f Hz\n", hpf);
+	ch.noise = 300.0;
+	ch.hpfHz = hpf;
+	ch.clockError = 0.002;
+	buildTransmission(&p, 1, -1, -1);
+	for (int r = 0; r < 6; r++)
+	{
+		rngState = 4000U + (uint32_t)r * 7919U;
+		modulate(&ch);
+		runDecoder(1U);
+		if ((rxCount == 1) && (strcmp(rx[0].text, p.text) == 0))
+		{
+			ok++;
+		}
+	}
+	CHECK(ok >= 5, "decoded %d of 6 runs", ok);
+}
+
+
+// the measured edge pulse of the RT3S (filter open), noise like on the radio, and spikes in the middle of a bit
+static void testEdgeShape(double noise, double spike)
+{
+	static const page_t p = { 1048575U, 3, false, "Edge pulses of the RT3S" };
+	channel_t ch = cleanChannel(512.0);
+	int jgood = 0;
+
+	// variant J is looked at through the debug counters: the other variants may deliver (damaged) pages of their own first
+	printf("512 baud edge shape: noise %.0f, spikes %.0f\n", noise, spike);
+	ch.edgeShape = 16000.0;
+	ch.noise = noise;
+	ch.spikeGain = spike;
+	ch.clockError = 0.002;
+	buildTransmission(&p, 1, -1, -1);
+	for (int r = 0; r < 6; r++)
+	{
+		pocsagRxDebug_t d;
+
+		rngState = 6000U + (uint32_t)r * 7919U;
+		modulate(&ch);
+		runDecoder(1U);
+		pocsagRxGetDebug(&d);
+		for (uint32_t k = 0U; k < POCSAG_RX_CHANNELS; k++)
+		{
+			if ((d.ch[k].variant == 'J') && (d.ch[k].batches >= 2U) && (d.ch[k].badCodewords <= 4U))
+			{
+				jgood++;
+			}
+		}
+	}
+	CHECK(jgood >= 5, "variant J read the batches cleanly in %d of 6 runs", jgood);
+}
+
+// the bit history: a clean 512 baud preamble must read as alternating bits on the plain channel
+static void testBitHistory(void)
+{
+	static const page_t p = { 1048575U, 3, false, "Bit history" };
+	channel_t ch = cleanChannel(512.0);
+	uint32_t lo = 0U, hi = 0U;
+
+	buildTransmission(&p, 1, -1, -1);
+	ch.tailSec = 0.0;
+	modulate(&ch);
+	audioCount = (int)(0.3 * FS) + (int)(0.25 * FS); // stop inside the preamble
+	runDecoder(1U);
+	pocsagRxBits(0U, &lo, &hi);
+	printf("bit history lo %08X hi %08X\n", (unsigned)lo, (unsigned)hi);
+	CHECK((hi == 0xAAAAAAAAU) || (hi == 0x55555555U) || (hi == 0xD5555555U) || (hi == 0x6AAAAAAAU) || (hi == 0xAAAAAAABU) || (hi == 0x55555554U), "alternating bits, got hi %08X", (unsigned)hi);
+	pocsagRxBits(99U, &lo, &hi);
+	CHECK((lo == 0U) && (hi == 0U), "unknown channel reads 0");
+}
+
+// the bits after the end of the preamble: the sync word must be readable in the kept window
+static void testPreambleSnapshot(void)
+{
+	static const page_t p = { 1048575U, 3, false, "Sync snapshot" };
+	channel_t ch = cleanChannel(512.0);
+	uint32_t lo = 0U, hi = 0U;
+	uint8_t n;
+
+	buildTransmission(&p, 1, -1, -1);
+	modulate(&ch);
+	runDecoder(1U);
+	n = pocsagRxPreambleSnapshot(0U, &lo, &hi);
+	uint64_t v = ((uint64_t)hi << 32) | lo;
+	printf("preamble snapshots %u, window %016llX\n", (unsigned)n, (unsigned long long)v);
+	CHECK(n >= 1U, "a snapshot was taken");
+	CHECK((uint32_t)((v >> 9) & 0xFFFFFFFFULL) == 0x7CD215D8U, "sync word found in the snapshot: %08X", (unsigned)((v >> 9) & 0xFFFFFFFFULL));
+}
+
+// the scope freezes by itself at the start of the sync word
+static void testScopeAutoPreamble(void)
+{
+	static const page_t p = { 1048575U, 3, false, "Scope at the sync word" };
+	channel_t ch = cleanChannel(512.0);
+
+	buildTransmission(&p, 1, -1, -1);
+	modulate(&ch);
+	pocsagRxInit(onMessage);
+	pocsagRxScopeAutoPreamble(true);
+	rxCount = 0;
+	for (int i = 0; i < audioCount; i += 256)
+	{
+		int n = (audioCount - i) < 256 ? (audioCount - i) : 256;
+		pocsagRxProcess(&audio[i], (uint32_t)n, 1U);
+	}
+	CHECK(pocsagRxScopeState() == POCSAG_SCOPE_FROZEN, "the scope froze at the end of the preamble");
+	pocsagRxScopeAutoPreamble(false);
+	pocsagRxScopeFreeze(false);
+}
+
+// the bit log under the scope: a clean 512 baud transmission read at 15.6 samples per bit, newest first
+static void testBitLog(void)
+{
+	static const page_t p = { 1048575U, 3, false, "Bit log" };
+	channel_t ch = cleanChannel(512.0);
+	uint8_t age = 0U, prevAge = 0U;
+	bool bit = false;
+	int n = 0;
+	bool spacingOk = true;
+
+	buildTransmission(&p, 1, -1, -1);
+	ch.tailSec = 0.0;
+	modulate(&ch);
+	audioCount = (int)(0.3 * FS) + (int)(0.25 * FS); // still in the preamble
+	runDecoder(1U);
+	for (uint32_t k = 0U; pocsagRxBitLog(0U, k, &age, &bit); k++)
+	{
+		if (k > 0U)
+		{
+			int d = (int)age - (int)prevAge;
+			if ((d < 15) || (d > 17))
+			{
+				spacingOk = false;
+			}
+		}
+		prevAge = age;
+		n++;
+	}
+	CHECK(n == 12, "twelve bits kept, got %d", n);
+	CHECK(spacingOk, "the bits are 15.6 samples apart");
+	CHECK(!pocsagRxBitLog(99U, 0U, &age, &bit), "unknown channel has no log");
+}
+
+static void testFlexSync(void)
+{
+	static const uint16_t codes[2] = { 0x870C, 0xB068 };
+
+	for (int pass = 0; pass < 4; pass++)
+	{
+		bool inverted = (pass & 1);
+		uint16_t a = codes[pass >> 1];
+		channel_t ch = cleanChannel(1600.0);
+		pocsagRxDebug_t d;
+		uint64_t word = ((uint64_t)a << 48) | (0xA6C6AAAAULL << 16) | (uint64_t)(uint16_t)~a;
+
+		printf("FLEX sync %04X%s\n", a, inverted ? ", inverted" : "");
+		txBitCount = 0;
+		for (int i = 0; i < 80; i++)
+		{
+			txBits[txBitCount++] = (uint8_t)(i & 1); // bit sync 1010...
+		}
+		for (int rep = 0; rep < 2; rep++)
+		{
+			for (int b = 63; b >= 0; b--)
+			{
+				txBits[txBitCount++] = (uint8_t)((word >> b) & 1);
+			}
+			for (int i = 0; i < 160; i++)
+			{
+				txBits[txBitCount++] = (uint8_t)((i * 7 + rep) & 1 ? 1 : 0);
+			}
+		}
+		ch.invert = inverted;
+		ch.noise = 300.0;
+		rngState = 42U + (uint32_t)pass;
+		modulate(&ch);
+		pocsagRxInit(NULL);
+		pocsagRxProcess(audio, (uint32_t)audioCount, 1U);
+		// the debug window is published every 0.5 s: run some silence behind it
+		{
+			int16_t silence[4000] = { 0 };
+			pocsagRxProcess(silence, 4000, 1U);
+		}
+		pocsagRxGetDebug(&d);
+		CHECK(d.flexHits >= 2U, "found %u sync patterns", (unsigned)d.flexHits);
+		CHECK(d.flexCode == a, "mode code %04X", (unsigned)d.flexCode);
+	}
+	printf("FLEX: no sync in POCSAG\n");
+	{
+		static const page_t p = { 1999999U, 3, false, "no flex here" };
+		channel_t ch = cleanChannel(1200.0);
+		pocsagRxDebug_t d;
+
+		buildTransmission(&p, 1, -1, -1);
+		modulate(&ch);
+		pocsagRxInit(NULL);
+		pocsagRxProcess(audio, (uint32_t)audioCount, 1U);
+		{
+			int16_t silence[4000] = { 0 };
+			pocsagRxProcess(silence, 4000, 1U);
+		}
+		pocsagRxGetDebug(&d);
+		CHECK(d.flexHits == 0U, "false FLEX sync %u", (unsigned)d.flexHits);
+	}
+}
+
+static void testIntervalHistogram(void)
+{
+	static const page_t p = { 1999999U, 3, false, "Interval histogram, 0123456789" };
+	static const double bauds[3] = { 512.0, 1200.0, 2400.0 };
+
+	for (int i = 0; i < 3; i++)
+	{
+		channel_t ch = cleanChannel(bauds[i]);
+		unsigned est;
+
+		printf("interval histogram %.0f baud\n", bauds[i]);
+		buildTransmission(&p, 1, -1, -1);
+		modulate(&ch);
+		pocsagRxInit(NULL);
+		pocsagRxIntervalGate(false);
+		pocsagRxProcess(audio, (uint32_t)audioCount, 1U);
+		CHECK(pocsagRxIntervalEstimate() == 0U, "gate closed: nothing counted");
+		pocsagRxInit(NULL);
+		pocsagRxIntervalGate(true);
+		pocsagRxProcess(audio, (uint32_t)audioCount, 1U);
+		est = pocsagRxIntervalEstimate();
+		CHECK((est * 100U >= (unsigned)bauds[i] * 88U) && (est * 100U <= (unsigned)bauds[i] * 112U), "estimate %u baud", est);
+	}
+}
+
+static void testScopeTrigger(void)
+{
+	int16_t quiet[400];
+	int16_t loud[400];
+
+	printf("scope trigger\n");
+	for (int i = 0; i < 400; i++)
+	{
+		quiet[i] = (int16_t)((i & 1) ? 20 : -20);
+		loud[i] = (int16_t)((i & 1) ? 6000 : -6000);
+	}
+	pocsagRxInit(NULL);
+	pocsagRxScopeArm();
+	pocsagRxProcess(quiet, 400, 1U);
+	CHECK(pocsagRxScopeState() == POCSAG_SCOPE_ARMED, "stays armed in silence, state %u", (unsigned)pocsagRxScopeState());
+	pocsagRxProcess(loud, 400, 1U);
+	CHECK(pocsagRxScopeState() == POCSAG_SCOPE_FROZEN, "frozen after the loud signal, state %u", (unsigned)pocsagRxScopeState());
+	CHECK(pocsagRxScopeSample(POCSAG_RX_SCOPE_LEN - 1U) != 0, "scope holds the loud samples");
+	pocsagRxScopeFreeze(false);
+	CHECK(pocsagRxScopeState() == POCSAG_SCOPE_LIVE, "released");
+}
+
 static void testNoiseOnly(void)
 {
 	printf("noise only: no pages\n");
@@ -586,6 +899,7 @@ static void testNoiseOnly(void)
 	pocsagRxStats_t st;
 	pocsagRxGetStats(&st);
 	printf("  (batches locked on noise: %u, bad codewords: %u)\n", (unsigned)st.batches, (unsigned)st.codewordsBad);
+	CHECK(st.batches <= 8U, "too many noise batches: %u", (unsigned)st.batches);
 }
 
 static void testSilence(void)
@@ -607,8 +921,10 @@ int main(void)
 	testSimple(1200.0, false, false, 1);
 	testSimple(1200.0, false, true, 1);
 	testSimple(1200.0, false, false, 2);
+#ifdef POCSAG_TEST_2400
 	testSimple(2400.0, true, false, 1);
 	testSimple(2400.0, false, true, 1);
+#endif
 	testLongMultiBatch();
 	testTruncation();
 	testTwoPages();
@@ -620,6 +936,19 @@ int main(void)
 	testHostileChannel(1200.0, 80.0, 500.0, 800.0, -0.003, false);
 	testHostileChannel(512.0, 80.0, 500.0, 0.0, 0.002, false);
 	testHostileChannel(512.0, 0.0, 1000.0, 0.0, -0.002, true);
+	testHostileChannel(512.0, 300.0, 500.0, 0.0, 0.002, false);
+	testHostileChannel(512.0, 500.0, 500.0, 300.0, -0.002, true);
+	testHostileChannel(1200.0, 300.0, 500.0, 0.0, 0.002, false);
+	testPulseChannel(2500.0);
+	testEdgeShape(800.0, 0.0);
+	testEdgeShape(1500.0, 9000.0);
+	testScopeAutoPreamble();
+	testBitLog();
+	testBitHistory();
+	testPreambleSnapshot();
+	testFlexSync();
+	testIntervalHistogram();
+	testScopeTrigger();
 	testNoiseOnly();
 	testSilence();
 

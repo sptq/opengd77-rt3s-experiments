@@ -16,6 +16,8 @@
 #include "functions/aprsRx.h"
 #include "functions/toneRxDecoders.h"
 #include "functions/pocsagRx.h"
+#include "functions/pocsagRic.h"
+#include "functions/fieldData.h"
 #include "functions/sstvRx.h"
 #include "functions/eventLog.h"
 #include "functions/aprs.h"
@@ -106,7 +108,7 @@ static char dtmfSequence[17];
 static uint32_t dtmfSequenceLen;
 
 // POCSAG: pages from the IRQ (one slot always free), kept for display
-#define POCSAG_QUEUE_SIZE  3U
+#define POCSAG_QUEUE_SIZE  2U
 static aprsRxPocsag_t pocsagQueue[POCSAG_QUEUE_SIZE]; // main RAM: CCM is full
 static volatile uint32_t pocsagQueueHead; // written by the IRQ
 static volatile uint32_t pocsagQueueTail; // written by the main loop
@@ -1047,29 +1049,59 @@ uint16_t aprsRxPocsagLockedBaud(void)
 	return st.lockedBaud;
 }
 
-// Pages from the IRQ to the list, the event log and (APRS RX in the background) a notification
+// Pages from the IRQ through the RIC filter to the list, the event log and (APRS RX in the
+// background) a notification. Default: no saved RICs / mode "all": every page is shown.
 static void pocsagTick(uint32_t now)
 {
 	while (pocsagQueueTail != pocsagQueueHead)
 	{
 		uint32_t tail = pocsagQueueTail;
-		aprsRxPocsag_t *p;
+		aprsRxPocsag_t page = pocsagQueue[tail];
+		pocsagRicRecord_t ricList[POCSAG_RIC_SLOTS];
+		pocsagFilterMode_t mode = POCSAG_FILTER_ALL;
+		int saved = 0;
+		int slot = -1;
+
+		__DMB();
+		pocsagQueueTail = ((tail + 1U) % POCSAG_QUEUE_SIZE);
+
+#if defined(HAS_FIELD_TOOLS)
+		fieldPocsagRicLoad(ricList);
+		mode = fieldPocsagFilterGet();
+		saved = pocsagRicCount(ricList);
+		slot = pocsagRicMatch(ricList, page.page.ric);
+#else
+		memset(ricList, 0, sizeof(ricList));
+#endif
+
+		if (pocsagFilterShows(mode, slot) == false)
+		{
+			continue; // mode "mine only": not one of my RICs
+		}
+
+		page.ms = now;
+		page.ownSlot = (int8_t)slot;
+		page.ownName[0] = 0;
+		if (slot >= 0)
+		{
+			pocsagRicName(&ricList[slot], page.ownName);
+		}
 
 		pocsagNewest = ((pocsagNewest + 1U) % APRS_RX_POCSAG_PAGES);
-		p = &pocsagPages[pocsagNewest];
-		*p = pocsagQueue[tail];
-		p->ms = now;
+		pocsagPages[pocsagNewest] = page;
 		if (pocsagCount < APRS_RX_POCSAG_PAGES)
 		{
 			pocsagCount++;
 		}
 		pocsagSerial++;
 
-		__DMB();
-		pocsagQueueTail = ((tail + 1U) % POCSAG_QUEUE_SIZE);
+		if (pocsagFilterLogs(saved, slot) == false)
+		{
+			continue; // shown, but with saved RICs other pagers neither fill the event log nor ring
+		}
 
 #if defined(HAS_EVENT_LOG)
-		eventLogAdd(EVENT_LOG_POCSAG, "%u %s", (unsigned)p->page.ric, p->page.text);
+		eventLogAdd(EVENT_LOG_POCSAG, "%u %s", (unsigned)page.page.ric, page.page.text);
 #endif
 		if (backgroundOn && (monitorOn == false))
 		{
@@ -1079,8 +1111,19 @@ static void pocsagTick(uint32_t now)
 			{
 				char buf[SCREEN_LINE_BUFFER_SIZE];
 
-				snprintf(buf, sizeof(buf), "POCSAG %u", (unsigned)p->page.ric);
+				if (page.ownName[0])
+				{
+					snprintf(buf, sizeof(buf), "PAGE %s", page.ownName);
+				}
+				else
+				{
+					snprintf(buf, sizeof(buf), "POCSAG %u", (unsigned)page.page.ric);
+				}
 				uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, NOTIFICATION_MS, buf, false);
+				if (slot >= 0)
+				{
+					soundSetMelody(MELODY_ACK_BEEP);
+				}
 			}
 		}
 	}
