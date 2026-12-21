@@ -5,6 +5,7 @@
  *   DTMF  decoded digits (large font), sequences also go to the event log
  *   CW    decoded text, speed and tone
  *   STQC  Digitex / Platan selcalls (receive only): address / command and the tones as sent
+ *   POCSAG pagers (receive only, 512 / 1200 / 2400 baud): RIC, function and text, newest first; UP / DOWN scroll
  * '0' clears the current view. The capture runs while this screen is open (as on APRS RX) and,
  * with APRS RX in the background, all the time.
  *
@@ -36,6 +37,7 @@ typedef enum
 	DEC_VIEW_DTMF = 0,
 	DEC_VIEW_CW,
 	DEC_VIEW_STQC,
+	DEC_VIEW_POCSAG,
 	DEC_VIEW_MAX
 } decView_t;
 
@@ -43,6 +45,8 @@ static decView_t decView = DEC_VIEW_DTMF;
 static uint32_t decLastDraw;
 static uint32_t decToneSerial;
 static uint32_t decStqcSerial;
+static uint32_t decPocsagSerial;
+static uint32_t decPocsagFirst; // first page shown in the POCSAG view
 
 static int16_t decChip(int16_t x, int16_t y, const char *text, themeItem_t colour)
 {
@@ -212,9 +216,91 @@ static void decDrawStqc(void)
 	}
 }
 
+// --- POCSAG: the last pages, newest first (a block is RIC / function / baud / age and 2 lines of text) ---
+#define DEC_POCSAG_BLOCK_H  ((3 * FONT_SIZE_1_HEIGHT) + 2)
+#define DEC_POCSAG_BLOCKS   ((DISPLAY_SIZE_Y - DEC_FOOTER_H - DEC_LIST_Y) / DEC_POCSAG_BLOCK_H)
+
+static void decDrawPocsag(void)
+{
+	char line[DEC_CHARS + 1];
+	char age[8];
+	uint32_t count = aprsRxPocsagCount();
+	uint32_t now = ticksGetMillis();
+	uint16_t baud = aprsRxPocsagLockedBaud();
+
+	decFooter("UP/DN # VIEW 0 CLR RED EXIT", NULL, THEME_ITEM_FG_DEFAULT);
+	if (decPocsagFirst >= count)
+	{
+		decPocsagFirst = ((count > 0U) ? (count - 1U) : 0U);
+	}
+
+	if (baud)
+	{
+		snprintf(line, sizeof(line), "SYNC %u", (unsigned)baud);
+		decChip(((DISPLAY_SIZE_X / 2) - 4), (MENU_HEADER_HEIGHT + 2), line, THEME_ITEM_FG_RSSI_BAR);
+	}
+
+	if (count == 0)
+	{
+		decHint("Waiting for POCSAG", "512 / 1200 / 2400 baud");
+		return;
+	}
+
+	for (uint32_t b = 0; (b < DEC_POCSAG_BLOCKS) && ((decPocsagFirst + b) < count); b++)
+	{
+		const aprsRxPocsag_t *p = aprsRxPocsagGet(decPocsagFirst + b);
+		int16_t y = (DEC_LIST_Y + (b * DEC_POCSAG_BLOCK_H));
+		const char *text = p->page.text;
+		size_t len = strlen(text);
+		size_t cut;
+
+		decAge((now - p->ms), age, sizeof(age));
+		snprintf(line, sizeof(line), "%u F%u %u%s", (unsigned)p->page.ric, (unsigned)p->page.function, (unsigned)p->page.baud,
+				(p->page.damaged ? " ERR" : (p->page.corrected ? " FIX" : "")));
+		displayThemeApply(THEME_ITEM_FG_DEFAULT, THEME_ITEM_BG);
+		displayPrintCore(4, y, line, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
+		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+		displayPrintCore(0, y, age, FONT_SIZE_1, TEXT_ALIGN_RIGHT, false);
+
+		if (len == 0U)
+		{
+			displayPrintCore(4, (y + FONT_SIZE_1_HEIGHT), "(tone only)", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+		}
+		else
+		{
+			// two lines of text, "..." when there is more
+			displayThemeApply(THEME_ITEM_FG_RX_FREQ, THEME_ITEM_BG);
+			for (uint32_t l = 0; l < 2U; l++)
+			{
+				size_t off = (l * DEC_CHARS);
+
+				if (off >= len)
+				{
+					break;
+				}
+				cut = (len - off);
+				if (cut > DEC_CHARS)
+				{
+					cut = DEC_CHARS;
+				}
+				memcpy(line, &text[off], cut);
+				line[cut] = 0;
+				if ((l == 1U) && (len > (2U * DEC_CHARS)))
+				{
+					line[DEC_CHARS - 3U] = '.';
+					line[DEC_CHARS - 2U] = '.';
+					line[DEC_CHARS - 1U] = '.';
+				}
+				displayPrintCore(0, (y + ((l + 1U) * FONT_SIZE_1_HEIGHT)), line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+			}
+		}
+		displayThemeResetToDefault();
+	}
+}
+
 static void decDraw(void)
 {
-	static const char *titles[] = { "DTMF decoder", "CW decoder", "STQC selcall" };
+	static const char *titles[] = { "DTMF decoder", "CW decoder", "STQC selcall", "POCSAG pager" };
 	char line[DEC_CHARS + 1];
 	aprsRxStatus_t st;
 	int16_t sy = DEC_STATUS_Y;
@@ -263,6 +349,9 @@ static void decDraw(void)
 		case DEC_VIEW_STQC:
 			decDrawStqc();
 			break;
+		case DEC_VIEW_POCSAG:
+			decDrawPocsag();
+			break;
 		default:
 			decDrawToneText(false);
 			break;
@@ -282,6 +371,16 @@ static void decUpdate(uint32_t now)
 		if (serial != decStqcSerial)
 		{
 			decStqcSerial = serial;
+			decLastDraw = 0;
+		}
+	}
+	else if (decView == DEC_VIEW_POCSAG)
+	{
+		serial = aprsRxPocsagSerial();
+		if (serial != decPocsagSerial)
+		{
+			decPocsagSerial = serial;
+			decPocsagFirst = 0U; // show the new page
 			decLastDraw = 0;
 		}
 	}
@@ -309,7 +408,7 @@ static void decUpdate(uint32_t now)
 
 static void decAnnounce(bool header, bool onEntry)
 {
-	static const char *titles[] = { "DTMF", "CW", "STQC" };
+	static const char *titles[] = { "DTMF", "CW", "STQC", "POCSAG" };
 	uint32_t now = ticksGetMillis();
 
 	voicePromptsInit();
@@ -323,6 +422,24 @@ static void decAnnounce(bool header, bool onEntry)
 	if (trxGetMode() != RADIO_MODE_ANALOG)
 	{
 		voicePromptsAppendString("FM ONLY");
+	}
+	else if (decView == DEC_VIEW_POCSAG)
+	{
+		const aprsRxPocsag_t *p = aprsRxPocsagGet(decPocsagFirst);
+
+		if (p == NULL)
+		{
+			voicePromptsAppendLanguageString(currentLanguage->list_empty);
+		}
+		else
+		{
+			voicePromptsAppendString("RIC");
+			voicePromptsAppendInteger((int32_t)p->page.ric);
+			voicePromptsAppendPrompt(PROMPT_SILENCE);
+			voicePromptsAppendString(p->page.text);
+			voicePromptsAppendPrompt(PROMPT_SILENCE);
+			voicePromptsAppendAge((now - p->ms) / 1000U);
+		}
 	}
 	else if (decView == DEC_VIEW_STQC)
 	{
@@ -431,11 +548,27 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 				decLastDraw = 0;
 				decAnnounce(true, false);
 			}
+			else if ((decView == DEC_VIEW_POCSAG) && (KEYCHECK_PRESS(ev->keys, KEY_UP) || KEYCHECK_PRESS(ev->keys, KEY_DOWN)))
+			{
+				if (KEYCHECK_PRESS(ev->keys, KEY_UP) && (decPocsagFirst > 0U))
+				{
+					decPocsagFirst--;
+				}
+				else if (KEYCHECK_PRESS(ev->keys, KEY_DOWN) && ((decPocsagFirst + 1U) < aprsRxPocsagCount()))
+				{
+					decPocsagFirst++;
+				}
+				decLastDraw = 0;
+			}
 			else if (KEYCHECK_SHORTUP(ev->keys, KEY_0))
 			{
 				if (decView == DEC_VIEW_STQC)
 				{
 					aprsRxStqcClear();
+				}
+				else if (decView == DEC_VIEW_POCSAG)
+				{
+					aprsRxPocsagClear();
 				}
 				else
 				{
