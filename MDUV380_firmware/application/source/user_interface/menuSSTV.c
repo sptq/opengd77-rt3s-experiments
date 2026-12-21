@@ -45,6 +45,7 @@ static uint32_t lastDraw = 0;
 static sstvRxState_t lastState = SSTV_RX_IDLE;
 static bool hasPicture = false;
 static bool doppler = false;        // opened from the satellite screen
+static bool fromDecoders = false;   // opened with '#' on the Decoders screen: '#' goes back there (next decoder)
 static uint32_t nextDopplerTime = 0;
 static uint8_t preset = 0;          // 0: the channel / VFO as it was
 static bool savedPicture = false;   // the picture on screen is in the flash
@@ -220,6 +221,14 @@ static const char *keyBarText(void)
 	if (entering)
 	{
 		return "GREEN OK LEFT DEL RED BACK";
+	}
+	if (fromDecoders)
+	{
+#if defined(HAS_SSTV_STORE)
+		return "UP/DN 1-9 0 CLR *PIC #NEXT";
+#else
+		return "UP/DN 1-9 QRG 0 CLR #NEXT";
+#endif
 	}
 #if defined(HAS_SSTV_STORE)
 	return (doppler ? "DOPPLER  0 CLR  * PICTURES" : "UP/DN 1-9 QRG 0 CLR * PICS");
@@ -1002,6 +1011,7 @@ static void exitCallback(void *data)
 	preset = 0U;
 	doppler = false;
 	entering = false;
+	fromDecoders = false;
 }
 
 static void sstvScreenStart(uint32_t now)
@@ -1021,6 +1031,7 @@ static void sstvScreenStart(uint32_t now)
 		preset = 0U; // else back from a screen pushed on top (PTT message ...): still on the preset
 	}
 	doppler = ((menuSystemGetPreviousMenuNumber() == MENU_SATELLITE) && menuSatelliteDopplerAvailable());
+	fromDecoders = (menuSystemGetPreviousMenuNumber() == MENU_DECODERS);
 	nextDopplerTime = now;
 	if (doppler)
 	{
@@ -1214,6 +1225,11 @@ menuStatus_t menuSSTV(uiEvent_t *ev, bool isFirstRun)
 				entryLen = 1U;
 				hasPicture = false; // a finished picture is already in the flash
 				updateScreen();
+			}
+			else if (fromDecoders && KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2) == 0))
+			{
+				menuSystemPopPreviousMenu(); // next decoder (DTMF) on the Decoders screen
+				return MENU_STATUS_SUCCESS;
 			}
 #if defined(HAS_SSTV_STORE)
 			else if (KEYCHECK_SHORTUP(ev->keys, KEY_STAR) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2) == 0))

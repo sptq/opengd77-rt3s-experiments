@@ -5,6 +5,7 @@
  *   DTMF  decoded digits (large font), sequences also go to the event log
  *   CW    decoded text, speed and tone
  *   STQC  Digitex / Platan selcalls (receive only): address / command and the tones as sent
+ *   SSTV  opens the SSTV screen (picture receive), '#' or RED there comes back here (on DTMF)
  * '0' clears the current view. The capture runs while this screen is open (as on APRS RX) and,
  * with APRS RX in the background, all the time.
  *
@@ -36,6 +37,9 @@ typedef enum
 	DEC_VIEW_DTMF = 0,
 	DEC_VIEW_CW,
 	DEC_VIEW_STQC,
+#if defined(HAS_SSTV_MENU)
+	DEC_VIEW_SSTV, // Fork: opens the SSTV screen (its own decoder), RED there comes back here
+#endif
 	DEC_VIEW_MAX
 } decView_t;
 
@@ -214,7 +218,7 @@ static void decDrawStqc(void)
 
 static void decDraw(void)
 {
-	static const char *titles[] = { "DTMF decoder", "CW decoder", "STQC selcall" };
+	static const char *titles[] = { "DTMF decoder", "CW decoder", "STQC selcall", "SSTV" };
 	char line[DEC_CHARS + 1];
 	aprsRxStatus_t st;
 	int16_t sy = DEC_STATUS_Y;
@@ -309,7 +313,7 @@ static void decUpdate(uint32_t now)
 
 static void decAnnounce(bool header, bool onEntry)
 {
-	static const char *titles[] = { "DTMF", "CW", "STQC" };
+	static const char *titles[] = { "DTMF", "CW", "STQC", "SSTV" };
 	uint32_t now = ticksGetMillis();
 
 	voicePromptsInit();
@@ -428,6 +432,14 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 			else if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH))
 			{
 				decView = (decView + 1) % DEC_VIEW_MAX;
+#if defined(HAS_SSTV_MENU)
+				if (decView == DEC_VIEW_SSTV)
+				{
+					decView = DEC_VIEW_DTMF; // '#' goes on with DTMF once back from SSTV
+					menuSystemPushNewMenu(MENU_SSTV);
+					return MENU_STATUS_SUCCESS;
+				}
+#endif
 				decLastDraw = 0;
 				decAnnounce(true, false);
 			}
