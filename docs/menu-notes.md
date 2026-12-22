@@ -32,8 +32,8 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - **All submenus use this grid**, also the pages behind a tile and the quick menus (asked for twice). Rows are only for lists
   whose length depends on the codeplug or the user: zones, contacts, Waypoints, Sked, and the colours of a theme.
   A text to type (name, number) is a line alone on the screen.
-- **Holding `#` is help**, on all pages with tiles; `#?` on the right of the title says so. A short `#` keeps its meaning. Every
-  position has a text, in plain English.
+- **`#` is help** (`#?` on the right of the title). In the main menu it is the tile `(?)` Help. Where `#` has a tile or types a
+  value it has to be held. Every position has a text, in plain English. The PTT lock of the menu was removed for it.
 - **Titles show the path** (EMCOM style): `OPTIONS > APRS`, `DISPLAY > LIGHT`. It is shortened when the title is long. On the
   right of the title there is only a page or a position.
 - **All receive screens have the same places**: below the title the state on the left, then level or counts, the receive

@@ -772,6 +772,11 @@ static void showPage(uiEvent_t *ev, bool turned)
 	displayRender();
 }
 
+bool menuTilesUseHash(void)
+{
+	return ((layout != NULL) && (listView || (layout->numTiles == MENU_TILES_MAX))); // second page: types a value
+}
+
 // See menuHelp.h
 bool menuTilesHelpItem(int n, menuHelpItem_t *help)
 {

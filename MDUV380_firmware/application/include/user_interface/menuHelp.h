@@ -1,5 +1,5 @@
 /*
- * Fork: help for the pages with tiles. Hold '#': every position of the page with an explanation
+ * Fork: help for the pages with tiles. '#' (held, where it has a tile): every position of the page with an explanation
  */
 #ifndef _OPENGD77_MENUHELP_H_
 #define _OPENGD77_MENUHELP_H_
@@ -20,6 +20,8 @@ typedef struct
 bool menuTilesHelpItem(int n, menuHelpItem_t *help);       // settings
 bool menuDisplayListHelpItem(int n, menuHelpItem_t *help); // menus
 
+bool menuTilesUseHash(void); // a settings page where '#' is something else
+void menuHelpOpen(void);
 bool menuHelpHandlesEvent(uiEvent_t *ev); // true: the help is on the screen, the menu does not get the event
 
 #endif

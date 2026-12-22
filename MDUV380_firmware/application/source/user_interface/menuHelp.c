@@ -256,7 +256,7 @@ static const struct
 	{ MENU_GROUP_EMERGENCY, "Tools for emergency radio." },
 	{ MENU_GROUP_INFO, "Event log and state of the radio." },
 	{ MENU_STRING_KEYPAD_LOCK, "Locks the keys. Unlock: SK2 and *." },
-	{ MENU_STRING_PTT_LOCK, "Locks PTT: no transmission by accident. Again: unlock." },
+	{ MENU_STRING_HELP, "This list. In the other menus: hold #, or press it where # has no tile." },
 	{ MENU_CONTACT_LIST, "Your DMR contacts: call, change, delete." },
 	{ MENU_DTMF_CONTACT_LIST, "Your DTMF contacts: sends their tones." },
 	{ MENU_CONTACT_NEW, "Makes a new DMR contact." },
@@ -391,10 +391,29 @@ static void draw(void)
 	displayRender();
 }
 
+void menuHelpOpen(void)
+{
+	openMenu = (int16_t)menuSystemGetCurrentMenuNumber();
+	top = 0;
+	top = (int16_t)drawLines(true);
+	draw();
+}
+
+// '#' opens the help. On a page where it has a tile, or another use, it has to be held
+static bool isHelpKey(uiEvent_t *ev)
+{
+	menuHelpItem_t help;
+
+	if (((ev->events & KEY_EVENT) == 0) || BUTTONCHECK_DOWN(ev, (BUTTON_SK1 | BUTTON_SK2)) || (getItem(0, &help) == false))
+	{
+		return false;
+	}
+	return (KEYCHECK_LONGDOWN(ev->keys, KEY_HASH) || (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuTilesUseHash() == false)));
+}
+
 bool menuHelpHandlesEvent(uiEvent_t *ev)
 {
 	int menu = menuSystemGetCurrentMenuNumber();
-	menuHelpItem_t help;
 
 	if ((top >= 0) && (menu != openMenu))
 	{
@@ -402,15 +421,11 @@ bool menuHelpHandlesEvent(uiEvent_t *ev)
 	}
 	if (top < 0)
 	{
-		if (((ev->events & KEY_EVENT) == 0) || (KEYCHECK_LONGDOWN(ev->keys, KEY_HASH) == false) || BUTTONCHECK_DOWN(ev, (BUTTON_SK1 | BUTTON_SK2)) ||
-				(getItem(0, &help) == false))
+		if (isHelpKey(ev) == false)
 		{
 			return false;
 		}
-		openMenu = (int16_t)menu;
-		top = 0;
-		top = (int16_t)drawLines(true);
-		draw();
+		menuHelpOpen();
 		return true;
 	}
 

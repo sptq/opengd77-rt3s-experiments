@@ -810,7 +810,7 @@ const menuItemNewData_t mainMenuItems[] =
 	// the right column of the keypad: 0, *, #
 	{   4, MENU_RSSI_SCREEN     },
 	{ MENU_STRING_KEYPAD_LOCK,     -1                   },
-	{ MENU_STRING_PTT_LOCK,        -1                   },
+	{ MENU_STRING_HELP,            -1                   },
 #else
 	{   4, MENU_RSSI_SCREEN     },
 	{   9, MENU_OPTIONS         },
@@ -968,8 +968,8 @@ const char *menuItemName(const menuItemNewData_t *item)
 			return "Sked";
 		case MENU_STRING_KEYPAD_LOCK:
 			return "Keypad lock";
-		case MENU_STRING_PTT_LOCK:
-			return "PTT lock on/off";
+		case MENU_STRING_HELP:
+			return "Help";
 		case MENU_STRING_GROUP_SIGNAL:
 			return "Signal";
 		case MENU_STRING_GROUP_DATA:

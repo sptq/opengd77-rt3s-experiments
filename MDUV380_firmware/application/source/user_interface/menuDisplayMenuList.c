@@ -123,7 +123,7 @@ static uiIcon_t menuIcon(const menuItemNewData_t *item)
 		case MENU_STRING_DECODER_CW:   return UI_ICON_CW;
 		case MENU_STRING_DECODER_STQC: return UI_ICON_STQC;
 		case MENU_STRING_KEYPAD_LOCK:  return UI_ICON_LOCK;
-		case MENU_STRING_PTT_LOCK:     return UI_ICON_PTTLOCK;
+		case MENU_STRING_HELP:         return UI_ICON_HELP;
 		default:                       break;
 	}
 
@@ -268,10 +268,6 @@ static void tileName(const menuItemNewData_t *item, char *buf)
 	{
 		name = "Lock";
 	}
-	else if (item->stringOffset == MENU_STRING_PTT_LOCK)
-	{
-		name = "PTTlck";
-	}
 #endif
 
 	if (strlen(name) <= maxChars)
@@ -347,16 +343,9 @@ static void updateGridScreen(const char *title)
 #endif
 
 // '*' and '#' of the main menu
-static void lockFromMenu(bool ptt)
+static void lockFromMenu(void)
 {
-	if (ptt)
-	{
-		PTTLocked = !PTTLocked;
-	}
-	else
-	{
-		keypadLocked = true;
-	}
+	keypadLocked = true;
 	menuSystemPopAllAndDisplayRootMenu();
 	menuSystemPushNewMenu(UI_LOCK_SCREEN);
 }
@@ -397,9 +386,13 @@ static void openEntry(const menuItemNewData_t *item)
 		menuSystemPushNewMenu(item->menuNum);
 	}
 #if defined(HAS_SSTV_MENU)
-	else if ((item->stringOffset == MENU_STRING_KEYPAD_LOCK) || (item->stringOffset == MENU_STRING_PTT_LOCK))
+	else if (item->stringOffset == MENU_STRING_KEYPAD_LOCK)
 	{
-		lockFromMenu(item->stringOffset == MENU_STRING_PTT_LOCK);
+		lockFromMenu();
+	}
+	else
+	{
+		menuHelpOpen();
 	}
 #endif
 }
@@ -561,12 +554,7 @@ static void handleEvent(uiEvent_t *ev)
 	}
 	else if (KEYCHECK_SHORTUP(ev->keys, KEY_STAR) && (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU))
 	{
-		lockFromMenu(false);
-		return;
-	}
-	else if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU))
-	{
-		lockFromMenu(true);
+		lockFromMenu();
 		return;
 	}
 	else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2)) && (quickkeySk2Held == false))
