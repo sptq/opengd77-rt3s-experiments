@@ -10,10 +10,10 @@ New entries and functions are marked 🆕.
 > The pictures are real screens of this firmware, run in an emulator with example values. The few marked *(drawing)* show a
 > screen with example data and can differ a little, for example in the title.
 
-**Contents:** [What is new](#what-is-new) · [Basics](#basics) · [Main menu](#main-menu) ·
-[1 Zones and contacts](#1-zones-and-contacts) · [2 Channel details](#2-channel-details) · [3 Signal](#3-signal) ·
-[4 Options](#4-options) · [5 Data](#5-data) · [6 Location](#6-location) · [7 Emergency](#7-emergency) · [8 Info](#8-info) ·
-[* Lock, # Help](#-lock--help) · [Quick menus](#quick-menus) · [Quickkeys](#quickkeys) ·
+**Contents:** [What is new](#what-is-new) · [Basics](#basics) · [Main menu](#main-menu) · [1 Zone](#1-zone) ·
+[2 Contacts](#2-contacts) · [3 Channel details](#3-channel-details) · [4 Rx log](#4-rx-log) · [5 Options](#5-options) ·
+[6 Data](#6-data) · [7 Location](#7-location) · [8 Emergency](#8-emergency) · [9 Info](#9-info) ·
+[0 RSSI, * Lock, # Help](#0-rssi--lock--help) · [Quick menus](#quick-menus) · [Quickkeys](#quickkeys) ·
 [Where did it go?](#where-did-it-go)
 
 ## What is new
@@ -22,7 +22,7 @@ New entries and functions are marked 🆕.
 |---|---|---|
 | <img src="screens/menu/main.png" alt="🆕 Menu like the keypad" width="240"> | <img src="screens/menu/help.png" alt="🆕 # is help" width="240"> | <img src="screens/menu/screen_rssi.png" alt="🆕 Signal graph" width="240"> |
 
-* **The menu looks like the keypad.** A tile is where its key is, so one key press opens it. 8 groups instead of 21 entries.
+* **The menu looks like the keypad.** A tile is where its key is, so one key press opens it. 9 groups instead of 21 entries.
 * **All settings are tiles too**, with their value: no more long lists.
 * **Help on every settings page and in every menu**: `#` explains each position in a sentence or two.
 * **The knob changes the value on the spot.** You stay on the page, and see what comes next:
@@ -59,7 +59,7 @@ The last line of the screen says what `GREEN` and `RED` do right now.
 |---|---|---|
 | <img src="screens/menu/radio.png" alt="A + means: more settings behind it" width="240"> | <img src="screens/menu/scan_page.png" alt="5 5 opens them" width="240"> | <img src="screens/menu/help_page.png" alt="Hold #: help for this page" width="240"> |
 
-**Example:** set the brightness to 50 %: `GREEN`, `4` (Options), `3` (Display). *Light* is already selected, so turn the knob
+**Example:** set the brightness to 50 %: `GREEN`, `5` (Options), `3` (Display). *Light* is already selected, so turn the knob
 and press `GREEN`.
 
 **Colours of the values:** green = On or good, red = Off or a fault, orange = needs attention (for example *RxOnly*),
@@ -71,31 +71,36 @@ grey `N/A` = not available on this radio or in this mode.
 
 | Key | Tile | What it does |
 |---|---|---|
-| `1` | [Zones & contacts](#1-zones-and-contacts) | Zones of channels, DMR and DTMF contacts. |
-| `2` | [Channel details](#2-channel-details) | All settings of this channel or VFO. |
-| `3` | [Signal](#3-signal) | Signal strength, last stations heard, reports. |
-| `4` | [Options](#4-options) | Settings of the radio. |
-| `5` | [Data](#5-data) | Receive APRS, messages, pictures, tones and Morse. |
-| `6` | [Location](#6-location) | Where you are, waypoints, satellites. |
-| `7` | [Emergency](#7-emergency) | Tools for emergency radio. |
-| `8` | [Info](#8-info) | Event log and state of the radio. |
-| `*` | [Keypad lock](#-lock--help) | Locks the keys. Unlock: SK2 and *. |
-| `#` | [Help](#-lock--help) | 🆕 Explains the tiles of this menu. |
+| `1` | [Zone](#1-zone) | Chooses the zone, a group of channels. |
+| `2` | [Contacts](#2-contacts) | DMR and DTMF contacts. |
+| `3` | [Channel details](#3-channel-details) | All settings of this channel or VFO. |
+| `4` | [Rx log](#4-rx-log) | What you received: stations heard, signal reports, coverage. |
+| `5` | [Options](#5-options) | Settings of the radio. |
+| `6` | [Data](#6-data) | Receive APRS, messages, pictures, tones and Morse. |
+| `7` | [Location](#7-location) | Where you are, waypoints, satellites. |
+| `8` | [Emergency](#8-emergency) | Tools for emergency radio. |
+| `9` | [Info](#9-info) | Event log and state of the radio. |
+| `0` | [RSSI](#0-rssi--lock--help) | Signal meter with a graph. |
+| `*` | [Keypad lock](#0-rssi--lock--help) | Locks the keys. Unlock: SK2 and *. |
+| `#` | [Help](#0-rssi--lock--help) | 🆕 Explains the tiles of this menu. |
 
-## 1 Zones and contacts
+## 1 Zone
 
-| 🆕 Zones and contacts | `1` Zone | `2` DMR contacts |
+![Zones](screens/menu/screen_zone.png)
+
+Chooses the zone, a group of channels. `▲` `▼` and `GREEN`, or 🆕 the number of the zone if there are no more than 10.
+
+## 2 Contacts
+
+| Contacts | DMR contacts | What to do with it |
 |---|---|---|
-| <img src="screens/menu/contacts.png" alt="🆕 Zones and contacts" width="240"> | <img src="screens/menu/screen_zone.png" alt="1 Zone" width="240"> | <img src="screens/menu/screen_contacts.png" alt="2 DMR contacts" width="240"> |
+| <img src="screens/menu/contacts.png" alt="Contacts" width="240"> | <img src="screens/menu/screen_contacts.png" alt="DMR contacts" width="240"> | <img src="screens/menu/screen_contactsub.png" alt="What to do with it" width="240"> |
 
 | Key | Tile | What it does |
 |---|---|---|
-| `1` | Zone | Chooses the zone, a group of channels. |
-| `2` | DMR contacts | Your DMR contacts: call, change, delete. |
-| `3` | FM DTMF contacts | Your DTMF contacts: sends their tones. |
-| `4` | New contact | Makes a new DMR contact. |
-
-**Zone** chooses a group of channels: `▲` `▼` and `GREEN`, or 🆕 the number of the zone if there are no more than 10.
+| `1` | DMR contacts | Your DMR contacts: call, change, delete. |
+| `2` | FM DTMF contacts | Your DTMF contacts: sends their tones. |
+| `3` | New contact | Makes a new DMR contact. |
 
 In the DMR contacts `#` changes between group calls, private calls and all call. `GREEN` or 🆕 the number opens a contact:
 
@@ -103,9 +108,7 @@ In the DMR contacts `#` changes between group calls, private calls and all call.
 * **Edit** changes name, number, type and time slot,
 * **Delete** removes it, and asks first.
 
-![What to do with a contact](screens/menu/screen_contactsub.png)
-
-## 2 Channel details
+## 3 Channel details
 
 All settings of the current channel, or of the VFO. The page shows only what applies to the mode. Shortcut from the main
 screen: `SK2`+`GREEN`.
@@ -170,33 +173,17 @@ The other tiles are the same as on FM.
 | `6` | TA | Talker alias: sends your call or position on time slot 1. |
 | `6` `6` `2` | ↳ TS2 | Talker alias: sends your call or position on time slot 2. |
 
-## 3 Signal
+## 4 Rx log
 
-![Signal](screens/menu/signal.png)
+![Rx log](screens/menu/signal.png)
 
 | Key | Tile | What it does |
 |---|---|---|
-| `1` | RSSI | Signal meter with a graph. |
-| `2` | Last heard | Who you heard last on DMR. |
-| `3` | Radio check | Rates each signal you receive, for a report. |
-| `4` | Coverage | Records signal and position on your way. |
+| `1` | Last heard | Who you heard last on DMR. |
+| `2` | Radio check | Rates each signal you receive, for a report. |
+| `3` | Coverage | Records signal and position on your way. |
 
-### RSSI
-
-| 🆕 The graph | Fox hunt |
-|---|---|
-| <img src="screens/menu/screen_rssi.png" alt="🆕 The graph" width="240"> | <img src="screens/menu/screen_fox.png" alt="Fox hunt" width="240"> |
-
-Shows the signal in dBm and S units. 🆕 Below it, a graph of the past: newest on the right, above S9 in orange.
-
-| Key | |
-|---|---|
-| `1` `3` or the knob | 🆕 time span of the graph: 30 s, 2m30, 15 min, 1h15. All are recorded at the same time |
-| `0` | 🆕 clears the graph (fox hunt: resets the maximum) |
-| `▲` `▼` | squelch |
-| `#` | fox hunt on / off: a tone that rises with the signal, and the maximum |
-| `*` | raw values |
-| `9` | APRS RX |
+What you received: who, how well, and where.
 
 ### Last heard, Radio check, Coverage
 
@@ -209,7 +196,7 @@ Shows the signal in dBm and S units. 🆕 Below it, a graph of the past: newest 
 * **Radio check** rates every signal you receive, like "5 by 9". `▲` `▼` older reports, `0` clears.
 * **Coverage** records level and position on your way. Needs a GPS position. `GREEN` starts and stops, `#` sets the interval.
 
-## 4 Options
+## 5 Options
 
 ![Options](screens/menu/options.png)
 
@@ -362,13 +349,13 @@ Shows the signal in dBm and S units. 🆕 Below it, a graph of the past: newest 
 | `0` | Reply | Your own short texts for APRS messages. |
 | `*` | Text | Text that goes with your position. |
 
-These settings are for **sending** your position. Receiving is under [5 Data](#5-data).
+These settings are for **sending** your position. Receiving is under [6 Data](#6-data).
 
 ### 0 Quickkeys
 
 See [Quickkeys](#quickkeys).
 
-## 5 Data
+## 6 Data
 
 ![Data](screens/menu/data.png)
 
@@ -411,7 +398,7 @@ your waypoint. More: [README, APRS receive](../README.md#fork-features-rt3s--mdu
 
 Each decoder has its own tile now. `#` still goes to the next one, `0` clears.
 
-## 6 Location
+## 7 Location
 
 ![Location](screens/menu/location.png)
 
@@ -422,7 +409,7 @@ Each decoder has its own tile now. `#` still goes to the next one, `0` clears.
 | `3` | Satellite | Passes of satellites, with Doppler. |
 | `4` | Waypoints | Places you saved, with distance. |
 
-Not every RT3S has a GPS receiver. Without one, set your position by hand in [8 Info > Radio info](#8-info), page 4.
+Not every RT3S has a GPS receiver. Without one, set your position by hand in [9 Info > Radio info](#9-info), page 4.
 
 ### GPS
 
@@ -443,7 +430,7 @@ Six pages with `▲` `▼`: status, signal, sky, position, waypoint, trip. `SK2`
   opened satellite `9` starts SSTV.
 * **Waypoints** 🆕 in the menu: 8 places. `GREEN` goes there, `*` saves where you are, `#` types a position, `0` deletes.
 
-## 7 Emergency
+## 8 Emergency
 
 ![Emergency](screens/menu/emergency.png)
 
@@ -463,7 +450,7 @@ Six pages with `▲` `▼`: status, signal, sky, position, waypoint, trip. `SK2`
   after how many minutes a station counts as quiet, `0` ends the net. `RED` leaves, the net goes on.
 * **Sked** 🆕 in the menu: reminds you to listen at a set time. `GREEN` edits, `0` deletes. Needs the clock to be set.
 
-## 8 Info
+## 9 Info
 
 ![Info](screens/menu/info.png)
 
@@ -481,11 +468,30 @@ Six pages with `▲` `▼`: status, signal, sky, position, waypoint, trip. `SK2`
 * **Radio info**: six pages with `▲` `▼`: battery, time, date, position, temperature, battery graph.
 * **Firmware info**: version and authors.
 
-## * Lock, # Help
+## 0 RSSI, * Lock, # Help
+
+### `0` RSSI
+
+| 🆕 The graph | Fox hunt |
+|---|---|
+| <img src="screens/menu/screen_rssi.png" alt="🆕 The graph" width="240"> | <img src="screens/menu/screen_fox.png" alt="Fox hunt" width="240"> |
+
+Shows the signal in dBm and S units. 🆕 Below it, a graph of the past: newest on the right, above S9 in orange.
+
+| Key | |
+|---|---|
+| `1` `3` or the knob | 🆕 time span of the graph: 30 s, 2m30, 15 min, 1h15. All are recorded at the same time |
+| `0` | 🆕 clears the graph (fox hunt: resets the maximum) |
+| `▲` `▼` | squelch |
+| `#` | fox hunt on / off: a tone that rises with the signal, and the maximum |
+| `*` | raw values |
+| `9` | APRS RX |
+
+### `*` Lock, `#` Help
 
 | `*` Keypad lock | `#` Help |
 |---|---|
-| <img src="screens/menu/screen_lock.png" alt=" Keypad lock" width="240"> | <img src="screens/menu/help.png" alt="# Help" width="240"> |
+| <img src="screens/menu/screen_lock.png" alt="* Keypad lock" width="240"> | <img src="screens/menu/help.png" alt="# Help" width="240"> |
 
 * **`*` Lock**: locks the keys, and the volume knob if *Options > General > VolLck* is on. **Unlock with `SK2`+`*`.**
 * **`#` Help** 🆕: `▲` `▼` or the knob scroll, `#` or `RED` closes it. It starts at the tile you had selected.
@@ -544,23 +550,21 @@ The PTT lock that was here is gone. To prevent transmitting: *Options > Radio > 
 
 To clear one: `SK2` and hold the number on the main screen, or choose *None* in the list.
 
-🆕 **Data menu** and **Signal menu** can be on a quickkey: with *Data menu* on `5`, hold `SK2` and press `5` `1` for APRS RX.
+🆕 **Data menu** and **Rx log menu** can be on a quickkey: with *Data menu* on `6`, hold `SK2` and press `6` `1` for APRS RX.
 🆕 DTMF, CW and STQC can each have their own. Quickkeys you stored before still work.
 
 ## Where did it go?
 
 | Before, in the main menu | Now |
 |---|---|
-| Zone | `1` `1` |
-| Contacts | `1` `2` DMR, `1` `3` DTMF, `1` `4` new |
-| RSSI | `3` `1` |
-| Last heard | `3` `2` |
-| Radio check, Coverage | `3` `3`, `3` `4` |
-| APRS RX, DMR SMS, SSTV | `5` `1`, `5` `2`, `5` `3` |
-| SSTV pictures | `5` `3`, then `*` |
-| Decoders | `5` `4` DTMF, `5` `5` CW, `5` `6` STQC |
-| GPS, Position, Satellite | `6` `1`, `6` `2`, `6` `3` |
-| PACE, Net control | `7` `1`, `7` `2` |
-| Event log, Radio info, Firmware info | `8` `1`, `8` `2`, `8` `3` |
+| RSSI | `0` |
+| Last heard | `4` `1` |
+| Radio check, Coverage | `4` `2`, `4` `3` |
+| APRS RX, DMR SMS, SSTV | `6` `1`, `6` `2`, `6` `3` |
+| SSTV pictures | `6` `3`, then `*` |
+| Decoders | `6` `4` DTMF, `6` `5` CW, `6` `6` STQC |
+| GPS, Position, Satellite | `7` `1`, `7` `2`, `7` `3` |
+| PACE, Net control | `8` `1`, `8` `2` |
+| Event log, Radio info, Firmware info | `9` `1`, `9` `2`, `9` `3` |
 | PTT lock | removed, see *Options > Radio > TXlock* |
 | Master (power, squelch) | is now called **Main** |

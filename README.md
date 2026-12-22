@@ -393,7 +393,7 @@ Flash wear: an entry is one page program; a 4 KB sector is erased once per
 2048 entries (once per pass of the ring). At the W25Q128's 100 000 erase
 cycles that is about 200 million entries.
 
-### Field tools — *main menu → Emergency / Location / Signal*
+### Field tools — *main menu → Emergency / Location / Rx log*
 
 Five screens for working in the field, also available as quickkeys, plus the
 saved waypoints and the comms schedule (sked). The PACE, sked, waypoint,

@@ -7,17 +7,17 @@ What each entry does: [menu guide](menu-guide.md). At a glance: [quick reference
 
 ```text
 MENU
-├── 1 Zones & contacts
-│   ├── 1 Zone
-│   │   └── list of your zones
-│   ├── 2 DMR contacts
+├── 1 Zone
+│   └── list of your zones
+├── 2 Contacts
+│   ├── 1 DMR contacts
 │   │   └── a contact
 │   │       ├── 1 TX
 │   │       ├── 2 Edit
 │   │       └── 3 Delete
-│   ├── 3 FM DTMF contacts
-│   └── 4 New contact
-├── 2 Channel details
+│   ├── 2 FM DTMF contacts
+│   └── 3 New contact
+├── 3 Channel details
 │   ├── on FM and DMR
 │   │   ├── 1 Name
 │   │   ├── 2 RxFreq + Step
@@ -36,12 +36,11 @@ MENU
 │       ├── 4 Call + TS, TGlist, Contct
 │       ├── 5 ID + DMO
 │       └── 6 TA + TS2
-├── 3 Signal
-│   ├── 1 RSSI
-│   ├── 2 Last heard
-│   ├── 3 Radio check
-│   └── 4 Coverage
-├── 4 Options
+├── 4 Rx log
+│   ├── 1 Last heard
+│   ├── 2 Radio check
+│   └── 3 Coverage
+├── 5 Options
 │   ├── 1 General options
 │   │   ├── 1 Keys + Repeat
 │   │   ├── 2 Lock
@@ -111,7 +110,7 @@ MENU
 │   ├── 9 Reset config
 │   └── 0 Quickkeys
 │       └── 0..9: what SK2 + number opens
-├── 5 Data
+├── 6 Data
 │   ├── 1 APRS RX
 │   │   └── # next view: frames, stations, radar, messages
 │   ├── 2 DMR SMS
@@ -120,21 +119,22 @@ MENU
 │   ├── 4 DTMF
 │   ├── 5 CW
 │   └── 6 STQC
-├── 6 Location
+├── 7 Location
 │   ├── 1 GPS
 │   │   └── 6 pages: status, signal, sky, position, waypoint, trip
 │   ├── 2 Position
 │   ├── 3 Satellite
 │   └── 4 Waypoints
-├── 7 Emergency
+├── 8 Emergency
 │   ├── 1 Plan PACE
 │   ├── 2 Net control
 │   └── 3 Sked
-├── 8 Info
+├── 9 Info
 │   ├── 1 Event log
 │   ├── 2 Radio info
 │   │   └── 6 pages: battery, time, date, position, temperature, graph
 │   └── 3 Firmware info
+├── 0 RSSI
 ├── * Keypad lock
 └── # Help
 ```

@@ -22,40 +22,41 @@ The main pages and keys. In detail: [menu guide](menu-guide.md) · all entries a
 
 | Main menu | then |
 |---|---|
-| `1` Zones & contacts | `1` Zone · `2` DMR · `3` DTMF · `4` New contact |
-| `2` Channel details | `1` Name · `2` **RxFreq** · `3` **TxFreq** (`3` `3` `2` Shift) · `4` Tones / Call · `5` SQL / ID · `6` BW / Talker alias · `7` Power · `8` Scan · `9` APRS · `0` TX · `*` Mode · `#` More |
-| `3` Signal | `1` RSSI graph · `2` Last heard · `3` Radio check · `4` Coverage |
-| `4` Options | `1` General · `2` Radio · `3` Display · `4` Sound · `5` Language · `6` Calibration · `7` Theme · `8` APRS · `9` Reset · `0` Quickkeys |
-| `5` Data | `1` APRS RX · `2` SMS · `3` SSTV (`*` pictures) · `4` DTMF · `5` CW · `6` STQC |
-| `6` Location | `1` GPS · `2` Position · `3` Satellite · `4` Waypoints |
-| `7` Emergency | `1` PACE · `2` Net control · `3` Sked |
-| `8` Info | `1` Event log · `2` Radio info · `3` Firmware |
-| `*` Keypad lock · `#` Help | unlock: `SK2`+`*` |
+| `1` Zone | |
+| `2` Contacts | `1` DMR · `2` DTMF · `3` New |
+| `3` Channel details | `1` Name · `2` **RxFreq** · `3` **TxFreq** (`3` `3` `2` Shift) · `4` Tones / Call · `5` SQL / ID · `6` BW / Talker alias · `7` Power · `8` Scan · `9` APRS · `0` TX · `*` Mode · `#` More |
+| `4` Rx log | `1` Last heard · `2` Radio check · `3` Coverage |
+| `5` Options | `1` General · `2` Radio · `3` Display · `4` Sound · `5` Language · `6` Calibration · `7` Theme · `8` APRS · `9` Reset · `0` Quickkeys |
+| `6` Data | `1` APRS RX · `2` SMS · `3` SSTV (`*` pictures) · `4` DTMF · `5` CW · `6` STQC |
+| `7` Location | `1` GPS · `2` Position · `3` Satellite · `4` Waypoints |
+| `8` Emergency | `1` PACE · `2` Net control · `3` Sked |
+| `9` Info | `1` Event log · `2` Radio info · `3` Firmware |
+| `0` RSSI · `*` Keypad lock · `#` Help | unlock: `SK2`+`*` |
 
 ## Channel details
 
-| `2` FM | `2` DMR | `2` `3` `3` Tx and shift |
+| `3` FM | `3` DMR | `3` `3` `3` Tx and shift |
 |---|---|---|
-| <img src="screens/menu/channel_fm.png" alt="2 FM" width="230"> | <img src="screens/menu/channel_dmr.png" alt="2 DMR" width="230"> | <img src="screens/menu/ch_shift.png" alt="2 3 3 Tx and shift" width="230"> |
+| <img src="screens/menu/channel_fm.png" alt="3 FM" width="230"> | <img src="screens/menu/channel_dmr.png" alt="3 DMR" width="230"> | <img src="screens/menu/ch_shift.png" alt="3 3 3 Tx and shift" width="230"> |
 | `2` Rx and `3` Tx are set separately | `4` `5` `6` are different | `2`, then the knob: usual repeater shifts |
 
 > `GREEN` keeps changes only until you leave the channel. **`SK2`+`GREEN` stores them.**
 
 ## Important settings
 
-| `4` `2` Radio | `4` `3` Display | `4` `4` Sound |
+| `5` `2` Radio | `5` `3` Display | `5` `4` Sound |
 |---|---|---|
-| <img src="screens/menu/radio.png" alt="4 2 Radio" width="230"> | <img src="screens/menu/display.png" alt="4 3 Display" width="230"> | <img src="screens/menu/sound.png" alt="4 4 Sound" width="230"> |
+| <img src="screens/menu/radio.png" alt="5 2 Radio" width="230"> | <img src="screens/menu/display.png" alt="5 3 Display" width="230"> | <img src="screens/menu/sound.png" alt="5 4 Sound" width="230"> |
 | TXlock, limits, scan, squelch | light, style, clock | beeps, microphone, VOX |
 
 **Often needed**, from the main screen (then the knob, `GREEN` saves):
 
 | | |
 |---|---|
-| Brightness | `GREEN` `4` `3` |
-| Screen style | `GREEN` `4` `3` `4` |
-| Beep volume | `GREEN` `4` `4` `2` |
-| Never transmit (TXlock) | `GREEN` `4` `2` `1` switches it |
+| Brightness | `GREEN` `5` `3` |
+| Screen style | `GREEN` `5` `3` `4` |
+| Beep volume | `GREEN` `5` `4` `2` |
+| Never transmit (TXlock) | `GREEN` `5` `2` `1` switches it |
 
 ## On the main screen
 
@@ -89,9 +90,9 @@ The main pages and keys. In detail: [menu guide](menu-guide.md) · all entries a
 
 ## RSSI
 
-| `3` `1` RSSI graph | `#` Fox hunt |
+| `0` RSSI graph | `#` Fox hunt |
 |---|---|
-| <img src="screens/menu/screen_rssi.png" alt="3 1 RSSI graph" width="230"> | <img src="screens/menu/screen_fox.png" alt="# Fox hunt" width="230"> |
+| <img src="screens/menu/screen_rssi.png" alt="0 RSSI graph" width="230"> | <img src="screens/menu/screen_fox.png" alt="# Fox hunt" width="230"> |
 | `1` `3` or knob: 30 s … 1h15 · `0` clear | `0` resets the maximum |
 
 `▲` `▼` squelch · `*` raw values · `9` APRS RX
