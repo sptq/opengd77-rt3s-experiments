@@ -450,7 +450,7 @@ static themeItem_t valueColour(int item, bool onTile, const char *value, themeIt
 	{
 		return neutral;
 	}
-	return ((colour == TILE_WARNING) ? colour : onOffColour(value, ((colour != TILE_NEUTRAL) ? colour : neutral)));
+	return onOffColour(value, ((colour != TILE_NEUTRAL) ? colour : neutral));
 }
 
 static void drawTypingLine(int loopOffset, const char *text)

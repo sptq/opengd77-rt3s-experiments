@@ -26,8 +26,8 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   shows (Name, Location). The line at the bottom has the setting with its whole value. Entries that do not apply (FM / DMR) are not shown.
 - **Colours tell something, never decorate.** Settings pages: the number of a tile is green, its name light grey, the value
   bold white or in its colour. The selection is grey, the main menu and its groups keep green.
-  Values: green = good, default; orange = warning; red = faulty. Rx is green, Tx is red. "On" is green and "Off" is red in all
-  submenus; only an "On" that stops or risks something (TX inhibit, PTT latch, VOX, locked channels) is orange.
+  Values: green = good, default; orange = warning; red = faulty. Rx is green, Tx is red. "On" is green and "Off" is red,
+  always (orange for a risky "On" was refused).
   Other settings get a colour only when their state matters; plain values are white, n/a is grey.
 - **All submenus use this grid**, also the pages behind a tile and the quick menus (asked for twice). Rows are only for lists
   whose length depends on the codeplug or the user: zones, contacts, Waypoints, Sked, and the colours of a theme.

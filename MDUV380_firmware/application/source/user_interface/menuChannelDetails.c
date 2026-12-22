@@ -1128,8 +1128,6 @@ static themeItem_t tileColour(int item, bool onTile)
 			return ((RxCSSType != CSS_TYPE_NONE) ? TILE_RX : TILE_NEUTRAL);
 		case CH_DETAILS_RXONLY: // no transmission
 			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) || (onTile && tileVoxIsOn())) ? TILE_WARNING : TILE_GOOD);
-		case CH_DETAILS_VOX: // transmits by itself
-			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_VOX) ? TILE_WARNING : TILE_NEUTRAL);
 		case CH_DETAILS_ZONE_SKIP:
 			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ZONE_SKIP) ||
 					(onTile && codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ALL_SKIP))) ? TILE_WARNING : TILE_GOOD);

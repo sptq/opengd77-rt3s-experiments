@@ -74,9 +74,8 @@ typedef struct
 	const char     *(*hint)(int item);                             // NULL (also as the result): the usual one, in the lists
 } menuTiles_t;
 
-// Colours of values. "On" is green and "Off" is red, everywhere. TILE_WARNING goes before that: an "On" that stops or
-// risks something is orange. Other settings have a colour only when their state matters. Receive and transmit values
-// are green and red. A plain value has no colour, n/a is grey
+// Colours of values. "On" is green and "Off" is red, always. Other settings have a colour only when their state matters.
+// Receive and transmit values are green and red. A plain value has no colour, n/a is grey
 #define TILE_NEUTRAL    THEME_ITEM_COLOUR_NONE
 #define TILE_GOOD       THEME_ITEM_FG_RSSI_BAR
 #define TILE_WARNING    THEME_ITEM_FG_RSSI_BAR_S9P
