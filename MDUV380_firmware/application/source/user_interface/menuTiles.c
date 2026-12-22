@@ -31,6 +31,7 @@ static bool selecting;
 static bool knobUsed;                    // on a tile with more settings: GREEN saves instead of opening it
 static int8_t pressedTile;               // its number key again: the other settings of the tile
 static bool ownTitle;
+static const char *pathTitle;
 static bool counting;                    // stepping through the values, see valueList()
 static bool listShown;                   // the list of the values is on the screen
 static int16_t cell;                     // while counting: place of the value in the list, below 0: do not draw
@@ -230,6 +231,11 @@ void menuTilesClose(void)
 	layout = NULL;
 }
 
+const char *menuTilesPath(void)
+{
+	return (ownTitle ? pathTitle : NULL);
+}
+
 bool menuTilesOwnTitle(void)
 {
 	bool own = ownTitle;
@@ -258,6 +264,7 @@ const char *menuTilesTitle(const char *pageTitle)
 	int tile = tileOf(menuDataGlobal.currentItemIndex);
 
 	ownTitle = (counting == false); // no title then
+	pathTitle = (listView ? pageTitle : NULL);
 	if (listView)
 	{
 		return layout->tiles[tile].name;

@@ -20,6 +20,7 @@
 #include "functions/aprsRx.h"
 #include "functions/toneRxDecoders.h"
 #include "functions/ticks.h"
+#include "user_interface/uiEmcom.h"
 
 #if defined(HAS_APRS_RX_MENU) && defined(I2S_APRS_RX)
 
@@ -27,7 +28,7 @@
 #define DEC_CHARS         26     // 160 px / 6 px font
 #define DEC_STATUS_Y      (MENU_HEADER_HEIGHT + 2)
 #define DEC_LIST_Y        (DEC_STATUS_Y + FONT_SIZE_1_HEIGHT + 3)
-#define DEC_FOOTER_H      10
+#define DEC_FOOTER_H      EMCOM_UI_KEYBAR_H
 #define DEC_STQC_BLOCK_H  ((2 * FONT_SIZE_1_HEIGHT) + 2)
 #define DEC_STQC_BLOCKS   ((DISPLAY_SIZE_Y - DEC_FOOTER_H - DEC_LIST_Y) / DEC_STQC_BLOCK_H)
 
@@ -44,30 +45,54 @@ static uint32_t decLastDraw;
 static uint32_t decToneSerial;
 static uint32_t decStqcSerial;
 
-static int16_t decChip(int16_t x, int16_t y, const char *text, themeItem_t colour)
+int16_t rxStripFrequency(void)
 {
-	int16_t w = (int16_t)((strlen(text) * 6) + 4);
+	char buf[12];
+	uint32_t f = (currentChannelData->rxFreq / 10U); // 100 Hz
 
-	displayThemeApply(colour, THEME_ITEM_BG);
-	displayFillRect(x, (y - 1), w, (FONT_SIZE_1_HEIGHT + 1), false);
-	displayPrintCore((x + 2), y, text, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, true);
-	displayThemeResetToDefault();
-	return w;
+	snprintf(buf, sizeof(buf), "%u.%0*u", (unsigned)(f / 10000U), ((f % 10U) ? 4 : 3), (unsigned)((f % 10000U) / ((f % 10U) ? 1U : 10U)));
+	return (int16_t)(DISPLAY_SIZE_X - 3 - emcomUiText((DISPLAY_SIZE_X - 3), (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1, THEME_ITEM_FG_RX_FREQ, true));
 }
 
-static void decFooter(const char *text, const char *chip, themeItem_t chipColour)
+const char *rxStateText(const aprsRxStatus_t *rx, themeItem_t *colour)
 {
-	int16_t y = (DISPLAY_SIZE_Y - DEC_FOOTER_H);
-
-	displayThemeApply(THEME_ITEM_BG_HEADER_TEXT, THEME_ITEM_BG);
-	displayFillRect(0, y, DISPLAY_SIZE_X, DEC_FOOTER_H, false);
-	displayThemeApply(THEME_ITEM_FG_HEADER_TEXT, THEME_ITEM_BG_HEADER_TEXT);
-	displayPrintCore(3, (y + 1), text, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
-	if (chip)
+	if (rx->state == APRS_RX_STATE_LISTENING)
 	{
-		decChip((DISPLAY_SIZE_X - 2 - (int16_t)((strlen(chip) * 6) + 4)), (y + 1), chip, chipColour);
+		*colour = THEME_ITEM_FG_RSSI_BAR;
+		return "RX";
 	}
-	displayThemeResetToDefault();
+	if ((trxGetMode() == RADIO_MODE_ANALOG) && (rx->state == APRS_RX_STATE_NO_CLOCK))
+	{
+		*colour = THEME_ITEM_FG_TX_COUNTER;
+		return "NO CLK";
+	}
+	*colour = THEME_ITEM_FG_RSSI_BAR_S9P;
+	return ((trxGetMode() != RADIO_MODE_ANALOG) ? "FM ONLY" : "PAUSE");
+}
+
+int16_t rxStrip(void)
+{
+	aprsRxStatus_t st;
+	themeItem_t colour;
+	int16_t y = (EMCOM_UI_STRIP_Y + 2);
+
+	aprsRxGetStatus(&st);
+	const char *state = rxStateText(&st, &colour);
+
+	emcomUiStrip();
+	int16_t x = (int16_t)(2 + emcomUiChip(2, y, state, colour, EMCOM_CHIP_SOLID, false) + 4);
+
+	if (st.state == APRS_RX_STATE_LISTENING)
+	{
+		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_HEADER_TEXT); // audio level
+		displayDrawRect(x, (y + 1), 22, 6, true);
+		displayThemeApply(THEME_ITEM_FG_RSSI_BAR, THEME_ITEM_BG_HEADER_TEXT);
+		displayFillRect((x + 1), (y + 2), (int16_t)((st.levelPercent * 20U) / 100U), 4, false);
+		x += 26;
+	}
+	rxStripFrequency();
+	emcomUiDivider(EMCOM_UI_STRIP_Y + EMCOM_UI_STRIP_H);
+	return x;
 }
 
 static void decAge(uint32_t ms, char *buf, size_t size)
@@ -125,11 +150,15 @@ static void decDrawToneText(bool cw)
 		{
 			snprintf(line, sizeof(line), "# VIEW  0 CLR  RED EXIT");
 		}
-		decFooter(line, (cwRxIsKeyed() ? "KEY" : NULL), THEME_ITEM_FG_RSSI_BAR);
+		emcomUiKeyBar(line);
+		if (cwRxIsKeyed())
+		{
+			emcomUiChip((DISPLAY_SIZE_X - 2), (EMCOM_UI_KEYBAR_Y + 2), "KEY", THEME_ITEM_FG_RSSI_BAR, EMCOM_CHIP_SOLID, true);
+		}
 	}
 	else
 	{
-		decFooter("# VIEW  0 CLR  RED EXIT", NULL, THEME_ITEM_FG_DEFAULT);
+		emcomUiKeyBar("# VIEW  0 CLR  RED EXIT");
 	}
 
 	if (len == 0)
@@ -175,7 +204,7 @@ static void decDrawStqc(void)
 	uint32_t count = aprsRxStqcCount();
 	uint32_t now = ticksGetMillis();
 
-	decFooter("# VIEW  0 CLR  RED EXIT", NULL, THEME_ITEM_FG_DEFAULT);
+	emcomUiKeyBar("# VIEW  0 CLR  RED EXIT");
 	if (count == 0)
 	{
 		decHint("Waiting for STQC", "selcall, receive only");
@@ -214,46 +243,17 @@ static void decDrawStqc(void)
 
 static void decDraw(void)
 {
-	static const char *titles[] = { "DTMF decoder", "CW decoder", "STQC selcall" };
+	static const char *titles[] = { "DTMF", "CW", "STQC" };
 	char line[DEC_CHARS + 1];
-	aprsRxStatus_t st;
-	int16_t sy = DEC_STATUS_Y;
-	int16_t x = 2;
-
-	aprsRxGetStatus(&st);
 
 	displayClearBuf();
-	menuDisplayTitle(titles[decView]);
-
-	// Status strip: state chip, audio level, dBm
-	displayThemeApply(THEME_ITEM_BG_HEADER_TEXT, THEME_ITEM_BG);
-	displayFillRect(0, MENU_HEADER_HEIGHT, DISPLAY_SIZE_X, (DEC_LIST_Y - 2 - MENU_HEADER_HEIGHT), false);
-
-	if (st.state == APRS_RX_STATE_LISTENING)
-	{
-		x += decChip(x, sy, "RX", THEME_ITEM_FG_RSSI_BAR) + 4;
-		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_HEADER_TEXT);
-		displayDrawRect(x, (sy + 1), 42, 6, true);
-		displayThemeApply(THEME_ITEM_FG_RSSI_BAR, THEME_ITEM_BG_HEADER_TEXT);
-		displayFillRect((x + 1), (sy + 2), (int16_t)((st.levelPercent * 40U) / 100U), 4, false);
-	}
-	else
-	{
-		decChip(x, sy, ((trxGetMode() != RADIO_MODE_ANALOG) ? "FM ONLY" : "PAUSE"), THEME_ITEM_FG_RSSI_BAR_S9P);
-	}
-
-	snprintf(line, sizeof(line), "%ddBm", trxGetRSSIdBm(RADIO_DEVICE_PRIMARY));
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_HEADER_TEXT);
-	displayPrintCore((DISPLAY_SIZE_X - 2 - (int16_t)(strlen(line) * 6)), sy, line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
-
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-	displayDrawFastHLine(0, (DEC_LIST_Y - 2), DISPLAY_SIZE_X, true);
-
 	// view position in the title bar
 	snprintf(line, sizeof(line), "%d/%d", (int)(decView + 1), (int)DEC_VIEW_MAX);
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_MENU_NAME);
-	displayPrintCore((DISPLAY_SIZE_X - 3 - (int16_t)(strlen(line) * 6)), 4, line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
-	displayThemeResetToDefault();
+	menuDisplayTitleCounter(titles[decView], line);
+
+	int16_t x = rxStrip();
+	snprintf(line, sizeof(line), "%ddBm", trxGetRSSIdBm(RADIO_DEVICE_PRIMARY));
+	emcomUiText(x, DEC_STATUS_Y, line, FONT_SIZE_1, THEME_ITEM_FG_HEADER_TEXT, false);
 
 	switch (decView)
 	{

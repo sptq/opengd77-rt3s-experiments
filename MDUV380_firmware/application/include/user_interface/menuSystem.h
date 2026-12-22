@@ -192,6 +192,8 @@ const char *menuItemName(const menuItemNewData_t *item);  // NULL: no name
 void menuItemNamePrompt(const menuItemNewData_t *item);   // voice prompt of the name
 
 void menuDisplayTitle(const char *title);
+void menuDisplayTitleCounter(const char *title, const char *counter);
+const char *menuTitleOf(int menuId); // as in the menus, NULL: it is in none
 void menuListEnableDigits(void); // Fork: a list that draws its own rows, numbered from 1: the digits select them
 void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, int32_t optStart, themeItem_t fgItem, themeItem_t fgOptItem, themeItem_t bgItem);
 

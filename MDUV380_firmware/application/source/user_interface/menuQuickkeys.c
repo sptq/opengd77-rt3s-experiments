@@ -348,7 +348,7 @@ static bool quickkeyValueIsEmpty(uint16_t value)
 	return false;
 }
 
-static const char *quickkeyMenuTitle(int menuId)
+const char *menuTitleOf(int menuId)
 {
 	const menuItemsList_t *lists[] = { &menuDataMainMenu, &menuDataOptions, &menuDataContact,
 #if defined(HAS_SSTV_MENU)
@@ -433,7 +433,7 @@ static void quickkeyDescribe(uint16_t value, char *buf, size_t bufLen)
 		return;
 	}
 
-	const char *title = quickkeyMenuTitle(menuId);
+	const char *title = menuTitleOf(menuId);
 	int entry = QUICKKEY_ENTRYID(value);
 
 	if (title == NULL)

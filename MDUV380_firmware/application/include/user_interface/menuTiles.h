@@ -113,6 +113,7 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 // menuSystem.c
 void menuTilesClose(void);     // another menu: no tiles
 bool menuTilesHoldsRender(void); // display driver: a list is being drawn over the page, no displayRender() yet
+const char *menuTilesPath(void); // title of the page, on the second page of a tile. NULL: not there
 bool menuTilesOwnTitle(void);  // the title is that of a page with tiles: no "1/22"
 
 // In the code of the pages. Without tiles (other radios) they are what the pages did before

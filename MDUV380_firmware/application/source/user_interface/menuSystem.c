@@ -25,6 +25,8 @@
  * USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
  */
+#include <ctype.h>
+#include <strings.h>
 #include "user_interface/uiGlobals.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/menuTiles.h"
@@ -996,7 +998,34 @@ void menuItemNamePrompt(const menuItemNewData_t *item)
 	}
 }
 
+#if defined(HAS_MENU_TILES)
+// Capitals, without the words of the path at the end: Options > "General options"
+static void titleText(char *buf, size_t size, const char *title, const char *path)
+{
+	size_t n = 0;
+
+	for (; title[n] && (n < (size - 1)); n++)
+	{
+		buf[n] = (char)toupper((unsigned char)title[n]);
+	}
+	buf[n] = 0;
+
+	size_t len = ((path != NULL) ? strlen(path) : 0);
+
+	if ((len > 0) && (n > (len + 1)) && (buf[n - len - 1] == ' ') && (strcasecmp(&buf[n - len], path) == 0))
+	{
+		buf[n - len - 1] = 0;
+	}
+}
+#endif
+
 void menuDisplayTitle(const char *title)
+{
+	menuDisplayTitleCounter(title, NULL);
+}
+
+// The title bar of all screens. counter: on the right, page or position ("2/4"); NULL: the position in the list
+void menuDisplayTitleCounter(const char *title, const char *counter)
 {
 #if defined(HAS_MENU_TILES)
 	if (menuTilesCounting())
@@ -1014,7 +1043,8 @@ void menuDisplayTitle(const char *title)
 	if (emcomStyleEnabled())
 	{
 		char buf[SCREEN_LINE_BUFFER_SIZE + 1];
-		size_t n = 0;
+		char pathBuf[SCREEN_LINE_BUFFER_SIZE + 1];
+		char pos[12];
 
 		displayThemeApply(THEME_ITEM_BG_MENU_NAME, THEME_ITEM_COLOUR_NONE);
 		displayFillRect(0, 0, DISPLAY_SIZE_X, MENU_HEADER_HEIGHT, false);
@@ -1023,35 +1053,59 @@ void menuDisplayTitle(const char *title)
 		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
 		displayDrawFastHLine(0, (MENU_HEADER_HEIGHT - 1), DISPLAY_SIZE_X, true);
 
-		for (; title[n] && (n < SCREEN_LINE_BUFFER_SIZE); n++)
+		// where this screen is in the menu: "OPTIONS >", or the page of a tile
+		const char *path = NULL;
+		const char *page = menuTilesPath();
+		int depth = menuDataGlobal.controlData.stackPosition;
+
+		if ((depth > 1) && (menuDataGlobal.controlData.stack[depth - 1] != MENU_MAIN_MENU))
 		{
-			char c = title[n];
-			buf[n] = (((c >= 'a') && (c <= 'z')) ? (char)(c - ('a' - 'A')) : c);
+			path = menuTitleOf(menuDataGlobal.controlData.stack[depth - 1]);
 		}
-		buf[n] = 0;
-
-		int16_t posW = 0;
-#if defined(HAS_MENU_TILES)
-		if ((menuTilesOwnTitle() == false) && (menuDataGlobal.numItems > 1))
-#else
-		if (menuDataGlobal.numItems > 1)
-#endif
+		if (page != NULL)
 		{
-			char pos[12];
+			titleText(pathBuf, sizeof(pathBuf), page, path);
+			path = pathBuf;
+		}
+		titleText(buf, sizeof(buf), title, path);
 
+		if ((menuTilesOwnTitle() == false) && (counter == NULL) && (menuDataGlobal.numItems > 1))
+		{
 			snprintf(pos, sizeof(pos), "%d/%d", (int)(menuDataGlobal.currentItemIndex + 1), (int)menuDataGlobal.numItems);
-			posW = (int16_t)(strlen(pos) * 6);
-			displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-			displayPrintCore((DISPLAY_SIZE_X - 3 - posW), 4, pos, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+			counter = pos;
 		}
+		int16_t x = 7;
+		int16_t right = (DISPLAY_SIZE_X - 3);
 
-		size_t maxChars = (size_t)((DISPLAY_SIZE_X - 8 - (posW ? (posW + 6) : 0)) / 8);
-		if (strlen(buf) > maxChars)
+		if (counter != NULL)
 		{
-			buf[maxChars] = 0;
+			right = (int16_t)(right - (strlen(counter) * 6));
+			displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+			displayPrintCore(right, 4, counter, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+			right -= 3;
 		}
+		if (path != NULL)
+		{
+			int len = (int)strlen(path);
+			int room = ((right - x - 11 - (int)(strlen(buf) * 8)) / 6);
+
+			if (room >= SAFE_MIN(len, 4))
+			{
+				displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+				for (int i = 0; i < SAFE_MIN(len, room); i++)
+				{
+					char c[2] = { (char)(((i == (room - 1)) && (room < len)) ? '.' : toupper((unsigned char)path[i])), 0 }; // "LOCAT."
+
+					displayPrintCore(x, 4, c, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+					x += 6;
+				}
+				displayPrintCore((x + 2), 4, ">", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+				x += 11;
+			}
+		}
+		buf[SAFE_MIN(sizeof(buf) - 1, (size_t)((right - x) / 8))] = 0;
 		displayThemeApply(THEME_ITEM_FG_MENU_NAME, THEME_ITEM_BG);
-		displayPrintCore(7, 3, buf, FONT_SIZE_2, TEXT_ALIGN_LEFT, false);
+		displayPrintCore(x, 3, buf, FONT_SIZE_2, TEXT_ALIGN_LEFT, false);
 
 		displayThemeApply(fgItem, bgItem);
 		return;
@@ -1068,6 +1122,11 @@ void menuDisplayTitle(const char *title)
 
 	displayThemeApply(THEME_ITEM_FG_MENU_NAME, THEME_ITEM_BG);
 	displayPrintCore(0, 3, title, FONT_SIZE_2, TEXT_ALIGN_CENTER, false);
+	if (counter != NULL)
+	{
+		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+		displayPrintCore((DISPLAY_SIZE_X - 3 - ((int16_t)strlen(counter) * 6)), 4, counter, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
 
 	displayThemeApply(fgItem, bgItem);
 }
