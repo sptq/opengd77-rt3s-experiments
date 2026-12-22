@@ -68,6 +68,8 @@ typedef struct
 	bool            (*applies)(int item);                          // NULL: all. false: n/a now, no row in a list
 	bool            (*value)(int tile, char *buf, size_t size);    // NULL or false: the value of the first entry
 	themeItem_t     (*colour)(int item, bool onTile);              // NULL: all TILE_NEUTRAL. onTile: for the value on the tile of the item
+	// NULL or false: found by stepping through the values. A frequency has too many: where it is in its band (10 Hz)
+	bool            (*range)(int item, uint32_t *value, uint32_t *low, uint32_t *high);
 	const char     *(*greenKey)(int item);                         // NULL (also as the result): "OK"
 	const char     *(*hint)(int item);                             // NULL (also as the result): the usual one, in the lists
 } menuTiles_t;

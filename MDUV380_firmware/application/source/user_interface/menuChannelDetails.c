@@ -49,6 +49,9 @@ static void cssIncrementFromEvent(uiEvent_t *ev, uint16_t *tone, uint8_t *index,
 static bool saveChanges(uiEvent_t *ev);
 static void resetChannelData(void);
 static void applyShiftOffset(bool increase);
+#if defined(HAS_MENU_TILES)
+static void stepFrequency(int direction);
+#endif
 static void exitCallback(void *data);
 static void readAprsConfig(void);
 
@@ -1125,6 +1128,54 @@ static themeItem_t tileColour(int item, bool onTile)
 	}
 }
 
+// The band of the frequency: as set in Options > Radio > Limits, or that of the radio
+static bool frequencyBand(uint32_t frequency, uint32_t *low, uint32_t *high)
+{
+	const frequencyBand_t *limits = ((nonVolatileSettings.txFreqLimited == BAND_LIMITS_FROM_CPS) ? USER_FREQUENCY_BANDS : DEFAULT_USER_FREQUENCY_BANDS);
+	uint32_t band = trxGetBandFromFrequency(frequency);
+
+	if (band == FREQUENCY_OUT_OF_BAND)
+	{
+		return false;
+	}
+	*low = RADIO_HARDWARE_FREQUENCY_BANDS[band].minFreq;
+	*high = RADIO_HARDWARE_FREQUENCY_BANDS[band].maxFreq;
+	// outside of the limits it is receive only: the band of the radio
+	if ((nonVolatileSettings.txFreqLimited != BAND_LIMITS_NONE) && (frequency >= limits[band].minFreq) && (frequency <= limits[band].maxFreq) &&
+			(limits[band].minFreq < limits[band].maxFreq))
+	{
+		*low = limits[band].minFreq;
+		*high = limits[band].maxFreq;
+	}
+	return true;
+}
+
+static bool tileRange(int item, uint32_t *value, uint32_t *low, uint32_t *high)
+{
+	if ((item != CH_DETAILS_RXFREQ) && (item != CH_DETAILS_TXFREQ))
+	{
+		return false;
+	}
+	*value = ((item == CH_DETAILS_RXFREQ) ? tmpChannel.rxFreq : tmpChannel.txFreq);
+	return frequencyBand(*value, low, high);
+}
+
+// The knob on the Rx frequency: one step of the channel, Tx keeps its offset
+static void stepFrequency(int direction)
+{
+	uint32_t low, high;
+	int step = (direction * VFO_FREQ_STEP_TABLE[VFO_FREQ_STEP_INDEX(tmpChannel.VFOflag5)]);
+	uint32_t rx = (tmpChannel.rxFreq + step);
+	uint32_t tx = (tmpChannel.txFreq + step);
+
+	if ((uiDataGlobal.FreqEnter.index == 0) && frequencyBand(tmpChannel.rxFreq, &low, &high) && (rx >= low) && (rx <= high) &&
+			(trxGetBandFromFrequency(tx) != FREQUENCY_OUT_OF_BAND))
+	{
+		tmpChannel.rxFreq = rx;
+		tmpChannel.txFreq = tx;
+	}
+}
+
 static const char *tileHint(int item)
 {
 	return ((item == CH_DETAILS_NAME) ? "Keys: write  Knob: cursor" : NULL);
@@ -1142,14 +1193,15 @@ static const char *tileHint(int item)
 	.applies = tileItemApplies, \
 	.value = tileValue, \
 	.colour = tileColour, \
+	.range = tileRange, \
 	.hint = tileHint \
 }
 #define CHANNEL_TOGGLES (MENU_TILE_BIT(CH_DETAILS_MODE) | MENU_TILE_BIT(CH_DETAILS_DMR_TS) | MENU_TILE_BIT(CH_DETAILS_BANDWIDTH) | \
 			MENU_TILE_BIT(CH_DETAILS_RXONLY) | MENU_TILE_BIT(CH_DETAILS_ZONE_SKIP) | MENU_TILE_BIT(CH_DETAILS_ALL_SKIP) | \
 			MENU_TILE_BIT(CH_DETAILS_VOX) | MENU_TILE_BIT(CH_DETAILS_NO_BEEP) | MENU_TILE_BIT(CH_DETAILS_NO_ECO) | \
 			MENU_TILE_BIT(CH_DETAILS_DMR_FORCE_DMO))
-// Rx: the knob sets the repeater shift, that is the Tx frequency. The location is typed
-#define CHANNEL_NO_KNOB (MENU_TILE_BIT(CH_DETAILS_RXFREQ) | MENU_TILE_BIT(CH_DETAILS_USE_LOCATION) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LAT) | \
+// The location is typed
+#define CHANNEL_NO_KNOB (MENU_TILE_BIT(CH_DETAILS_USE_LOCATION) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LAT) | \
 			MENU_TILE_BIT(CH_DETAILS_LOCATION_LON))
 #define CHANNEL_TYPED   (MENU_TILE_BIT(CH_DETAILS_NAME) | MENU_TILE_BIT(CH_DETAILS_RXFREQ) | MENU_TILE_BIT(CH_DETAILS_TXFREQ) | \
 			MENU_TILE_BIT(CH_DETAILS_DMRID) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LAT) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LON))
@@ -1543,6 +1595,10 @@ static void handleEvent(uiEvent_t *ev)
 					}
 					break;
 				case CH_DETAILS_RXFREQ:
+#if defined(HAS_MENU_TILES)
+					stepFrequency(1);
+					break;
+#endif
 				case CH_DETAILS_TXFREQ:
 					applyShiftOffset(true);
 					break;
@@ -1784,6 +1840,10 @@ static void handleEvent(uiEvent_t *ev)
 					}
 					break;
 				case CH_DETAILS_RXFREQ:
+#if defined(HAS_MENU_TILES)
+					stepFrequency(-1);
+					break;
+#endif
 				case CH_DETAILS_TXFREQ:
 					applyShiftOffset(false);
 					break;

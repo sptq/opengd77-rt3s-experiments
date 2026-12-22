@@ -642,10 +642,13 @@ static int walk(char key, uint32_t start, void (*pageHandler)(uiEvent_t *ev))
 	return (steps - 1);
 }
 
-static void drawSlider(int at, int last, int item)
+// low, high: MHz at the ends, 0: none
+static void drawSlider(int at, int last, int item, int low, int high)
 {
 	const char *value = &selectedText[selectedValueStart];
-	int16_t w = (int16_t)((150 * at) / last);
+	int16_t x = ((high != 0) ? 28 : 4);
+	int16_t width = (DISPLAY_SIZE_X - (2 * x));
+	int16_t w = (int16_t)(((width - 2) * at) / last);
 
 	displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG);
 	displayFillRect(0, (TILE_INFO_Y - 1), DISPLAY_SIZE_X, (TILE_SOFTKEYS_Y - TILE_INFO_Y + 1), false);
@@ -655,11 +658,20 @@ static void drawSlider(int at, int last, int item)
 	drawText((DISPLAY_SIZE_X - 4 - ((int16_t)strlen(value) * 6)), TILE_INFO_Y, value, FONT_SIZE_1_BOLD, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), false);
 
 	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-	displayDrawFastHLine(4, (TILE_INFO_Y + 12), 152, true);
+	displayDrawFastHLine(x, (TILE_INFO_Y + 12), width, true);
+	if (high != 0)
+	{
+		char mhz[8];
+
+		snprintf(mhz, sizeof(mhz), "%d", low);
+		drawText(4, (TILE_INFO_Y + 9), mhz, FONT_SIZE_1, THEME_ITEM_FG_DECORATION, false);
+		snprintf(mhz, sizeof(mhz), "%d", high);
+		drawText((DISPLAY_SIZE_X - 22), (TILE_INFO_Y + 9), mhz, FONT_SIZE_1, THEME_ITEM_FG_DECORATION, false);
+	}
 	displayThemeApply(TILE_GOOD, THEME_ITEM_BG);
-	displayFillRect(4, (TILE_INFO_Y + 11), w, 3, false);
+	displayFillRect(x, (TILE_INFO_Y + 11), w, 3, false);
 	displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
-	displayFillRect((2 + w), (TILE_INFO_Y + 9), 5, 7, false);
+	displayFillRect((x - 2 + w), (TILE_INFO_Y + 9), 5, 7, false);
 	displayThemeResetToDefault();
 }
 
@@ -715,7 +727,7 @@ static void showValues(void (*pageHandler)(uiEvent_t *ev), bool turned)
 	menuDataGlobal.currentItemIndex = item;
 	if (slider)
 	{
-		drawSlider(at, last, item);
+		drawSlider(at, last, item, 0, 0);
 	}
 	displayThemeResetToDefault();
 }
@@ -732,12 +744,21 @@ static void showPage(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev), bool tur
 	}
 	hold = true;
 	pageHandler(ev);
-	if ((menuSystemGetCurrentMenuNumber() == menuNum) && (isQuickkeyView() == false) && selectedHasValue &&
-			(menuDataGlobal.currentItemIndex != noValues) &&
-			(listView || (opensAtOnce(tileOf(menuDataGlobal.currentItemIndex)) == false)) &&
-			isItem(~(layout->typed | layout->noKnob | layout->actions | layout->toggles), menuDataGlobal.currentItemIndex))
+	int item = menuDataGlobal.currentItemIndex;
+
+	if ((menuSystemGetCurrentMenuNumber() == menuNum) && (isQuickkeyView() == false) && selectedHasValue && (item != noValues) &&
+			(listView || (opensAtOnce(tileOf(item)) == false)))
 	{
-		showValues(pageHandler, turned);
+		uint32_t value, low, high;
+
+		if ((layout->range != NULL) && layout->range(item, &value, &low, &high))
+		{
+			drawSlider((int)((value - low) / 100U), (int)((high - low) / 100U), item, (int)(low / 100000U), (int)(high / 100000U));
+		}
+		else if (isItem(~(layout->typed | layout->noKnob | layout->actions | layout->toggles), item))
+		{
+			showValues(pageHandler, turned);
+		}
 	}
 	hold = false;
 	displayRender();
