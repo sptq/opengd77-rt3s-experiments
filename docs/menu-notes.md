@@ -2,6 +2,7 @@
 
 For whoever continues the work on the menu, human or AI. The subject is the menu of the original firmware and nothing
 else: other feature branches of this fork play no part in it, are not merged into it and are not mentioned in it.
+One exception, on the owner's request: `rssi-history-graph` (signal graph on the RSSI screen) is merged into this branch.
 
 ## Design rules (from the owner)
 
@@ -45,8 +46,8 @@ else: other feature branches of this fork play no part in it, are not merged int
 
 | | upstream main | this branch |
 |---|---|---|
-| Main RAM free | 6120 | 5976 |
-| Flash free below the codec (`0x807537C`) | 16564 | 12380 |
+| Main RAM free | 6120 | 4648 |
+| Flash free below the codec (`0x807537C`) | 16564 | 10444 |
 
 ## Working with the owner
 

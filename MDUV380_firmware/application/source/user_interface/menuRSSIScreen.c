@@ -296,6 +296,12 @@ static void emcomRssiScreen(void)
 
 	displayClearBuf();
 	menuDisplayTitle(currentLanguage->rssi);
+#if defined(RSSI_GRAPH_SUPPORTED)
+	// keys of the graph (the key bar is full)
+	const char *graphKeys = (foxHuntEnabled ? "1 3 TIME" : "1 3 TIME  0 CLR");
+	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+	displayPrintCore((DISPLAY_SIZE_X - 3 - (int16_t)(strlen(graphKeys) * 6)), 4, graphKeys, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+#endif
 
 	// frequency / mode strip
 	displayThemeApply(THEME_ITEM_BG_HEADER_TEXT, THEME_ITEM_BG);
@@ -444,7 +450,7 @@ static void emcomRssiScreen(void)
 	displayFillRect(0, (DISPLAY_SIZE_Y - 11), DISPLAY_SIZE_X, 11, false);
 	displayThemeApply(THEME_ITEM_FG_HEADER_TEXT, THEME_ITEM_BG_HEADER_TEXT);
 #if defined(FOX_HUNT_SUPPORTED)
-	displayPrintCore(3, (DISPLAY_SIZE_Y - 9), (foxHuntEnabled ? "* RAW  # FOX  0 RST  9 APRS" : "^v SQL * RAW # FOX 9 APRS"), FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	displayPrintCore(3, (DISPLAY_SIZE_Y - 9), (foxHuntEnabled ? "* RAW # FOX 0 RST 9 APRS" : "^v SQL * RAW # FOX 9 APRS"), FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
 #else
 	displayPrintCore(3, (DISPLAY_SIZE_Y - 9), "^v SQL  * RAW", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
 #endif
