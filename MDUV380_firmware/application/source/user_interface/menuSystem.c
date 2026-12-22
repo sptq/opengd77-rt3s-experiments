@@ -615,31 +615,7 @@ static void menuSystemPostProcessEvent(uiEvent_t *ev)
 // Fork: digits in lists with up to 10 entries. The rows show their number, the key opens the
 // entry like UP / DOWN and GREEN would. It works while the numbers are on the screen only.
 // ---------------------------------------------------------------------------
-#define LIST_DIGITS_MAX   10 // 1 .. 9, 0. The main menu: also * and #, they are the keys of its last two entries
-#define MENU_PLACES       12
-
-int menuEntryPlace(int entry)
-{
-#if defined(HAS_SSTV_MENU)
-	if ((menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU) && (entry >= (menuDataGlobal.numItems - 2)))
-	{
-		return (entry + (MENU_PLACES - menuDataGlobal.numItems));
-	}
-#endif
-	return entry;
-}
-
-int menuEntryAt(int place)
-{
-	for (int i = 0; i < menuDataGlobal.numItems; i++)
-	{
-		if (menuEntryPlace(i) == place)
-		{
-			return i;
-		}
-	}
-	return -1;
-}
+#define LIST_DIGITS_MAX   10 // 1 .. 9, 0. The main menu: also * and #, they are the keys of these entries
 
 typedef enum
 {
@@ -692,12 +668,12 @@ void menuListEnableDigits(void)
 static void menuListHandleDigits(uiEvent_t *ev)
 {
 	int menuNum = menuSystemGetCurrentMenuNumber();
-	int idx = menuEntryAt((ev->keys.key == KEY_0) ? 9 : (ev->keys.key - KEY_1));
+	int idx = ((ev->keys.key == KEY_0) ? 9 : (ev->keys.key - KEY_1));
 
 	if (((ev->events & KEY_EVENT) == 0) || (KEYCHECK_SHORTUP_NUMBER(ev->keys) == false) || (listDigitsMenu != menuNum) ||
 			BUTTONCHECK_DOWN(ev, BUTTON_SK1) || BUTTONCHECK_DOWN(ev, BUTTON_SK2) ||
 			(menuDataGlobal.menuOptionsSetQuickkey != 0) || (menuDataGlobal.menuOptionsTimeout > 0) || // a quickkey is being set or shown
-			(idx < 0))
+			(idx < 0) || (idx >= menuDataGlobal.numItems))
 	{
 		return;
 	}
@@ -820,23 +796,22 @@ void menuSystemLanguageHasChanged(void)
 
 const menuItemNewData_t mainMenuItems[] =
 {
+	{   3, MENU_ZONE_LIST       },
+	{   6, MENU_CONTACTS_MENU   },
+	{  12, MENU_CHANNEL_DETAILS },
 #if defined(HAS_SSTV_MENU)
 	// Fork: one per key (menuTiles.h); everything else is in the groups
-	{ MENU_STRING_ZONES_CONTACTS,  MENU_CONTACTS_MENU   },
-	{  12, MENU_CHANNEL_DETAILS },
 	{ MENU_STRING_GROUP_SIGNAL,    MENU_GROUP_SIGNAL    },
 	{   9, MENU_OPTIONS         },
 	{ MENU_STRING_GROUP_DATA,      MENU_GROUP_DATA      },
 	{ MENU_STRING_GROUP_LOCATION,  MENU_GROUP_LOCATION  },
 	{ MENU_STRING_GROUP_EMERGENCY, MENU_GROUP_EMERGENCY },
 	{ MENU_STRING_GROUP_INFO,      MENU_GROUP_INFO      },
-	// always the last two, on * and #, see menuEntryPlace()
+	// the right column of the keypad: 0, *, #
+	{   4, MENU_RSSI_SCREEN     },
 	{ MENU_STRING_KEYPAD_LOCK,     -1                   },
 	{ MENU_STRING_HELP,            -1                   },
 #else
-	{   3, MENU_ZONE_LIST       },
-	{   6, MENU_CONTACTS_MENU   },
-	{  12, MENU_CHANNEL_DETAILS },
 	{   4, MENU_RSSI_SCREEN     },
 	{   9, MENU_OPTIONS         },
 	{   7, MENU_LAST_HEARD      },
@@ -859,7 +834,6 @@ const menuItemsList_t menuDataMainMenu =
 // Fork: main menu groups
 static const menuItemNewData_t groupSignalItems[] =
 {
-	{   4, MENU_RSSI_SCREEN     },
 	{   7, MENU_LAST_HEARD      },
 	{ 288, MENU_RADIO_CHECK     },// stringOffset 288 = .radio_check field (fork)
 	{ 287, MENU_COVERAGE        },// stringOffset 287 = .coverage field (fork)
@@ -935,9 +909,6 @@ const menuItemsList_t menuDataGroupInfo =
 
 static const menuItemNewData_t contactMenuItems[] =
 {
-#if defined(HAS_SSTV_MENU)
-	{ 3,   MENU_ZONE_LIST         },
-#endif
 	{ 15,  MENU_CONTACT_LIST      },
 	{ 139, MENU_DTMF_CONTACT_LIST },
 	{ 14,  MENU_CONTACT_NEW       },
@@ -998,10 +969,8 @@ const char *menuItemName(const menuItemNewData_t *item)
 			return "Keypad lock";
 		case MENU_STRING_HELP:
 			return "Help";
-		case MENU_STRING_ZONES_CONTACTS:
-			return "Zones & contacts";
 		case MENU_STRING_GROUP_SIGNAL:
-			return "Signal";
+			return "Rx log";
 		case MENU_STRING_GROUP_DATA:
 			return "Data";
 		case MENU_STRING_GROUP_LOCATION:
@@ -1218,11 +1187,11 @@ void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, in
 #endif
 
 #if defined(HAS_COLOURS) // 160 pixels: there is room for the number
-	bool listDigits = ((menuDataGlobal.numItems <= LIST_DIGITS_MAX) && (listDigitsMode(menuSystemGetCurrentMenuNumber()) != LIST_DIGITS_NONE));
+	bool listDigits = (((menuDataGlobal.numItems <= LIST_DIGITS_MAX) || (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU)) && (listDigitsMode(menuSystemGetCurrentMenuNumber()) != LIST_DIGITS_NONE));
 
 	if (listDigits)
 	{
-		char num[2] = { "1234567890*#"[menuEntryPlace(focusedItem) % MENU_PLACES], 0 };
+		char num[2] = { "1234567890*#"[focusedItem % 12], 0 };
 
 		displayThemeApply((focused ? fgItem : THEME_ITEM_FG_DECORATION), bgItem);
 		displayPrintCore(5, (DISPLAY_Y_POS_MENU_ENTRY_HIGHLIGHT + (loopOffset * MENU_ENTRY_HEIGHT) + 4), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, focused);

@@ -180,7 +180,6 @@ typedef struct
 #define MENU_STRING_SKED            (-16)
 #define MENU_STRING_KEYPAD_LOCK     (-17) // no menu (menuNum -1): done by menuDisplayMenuList.c
 #define MENU_STRING_HELP            (-18)
-#define MENU_STRING_ZONES_CONTACTS  (-19)
 #define MENU_STRING_GROUP_SIGNAL    (-6)
 #define MENU_STRING_GROUP_DATA      (-7)
 #define MENU_STRING_GROUP_LOCATION  (-8)
@@ -195,8 +194,6 @@ void menuItemNamePrompt(const menuItemNewData_t *item);   // voice prompt of the
 void menuDisplayTitle(const char *title);
 void menuDisplayTitleCounter(const char *title, const char *counter);
 const char *menuTitleOf(int menuId); // as in the menus, NULL: it is in none
-int menuEntryPlace(int entry); // Fork: place of an entry of the current menu, 0 .. 11 (keys 1 .. 9, 0, *, #)
-int menuEntryAt(int place);    // -1: none
 void menuListEnableDigits(void); // Fork: a list that draws its own rows, numbered from 1: the digits select them
 void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, int32_t optStart, themeItem_t fgItem, themeItem_t fgOptItem, themeItem_t bgItem);
 
