@@ -2198,6 +2198,12 @@ static themeItem_t tileColour(int item, bool onTile)
 	return ((item == CH_SCREEN_QUICK_MENU_AUDIO_MUTE) ? (uiDataGlobal.QuickMenu.tmpAudioMute ? TILE_WARNING : TILE_GOOD) : TILE_NEUTRAL);
 }
 
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &uiDataGlobal.QuickMenu, sizeof(uiDataGlobal.QuickMenu) },
+	{ NULL, 0 }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "Ch>VFO", { CH_SCREEN_QUICK_MENU_COPY2VFO, MENU_TILE_END } },
@@ -2215,6 +2221,7 @@ _Static_assert(NUM_CH_SCREEN_QUICK_MENU_ITEMS == 9, "a new entry needs a place i
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
+	.state = pageState,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.toggles = (MENU_TILE_BIT(CH_SCREEN_QUICK_MENU_DMR_CC_SCAN) |
 			MENU_TILE_BIT(CH_SCREEN_QUICK_MENU_FILTER_DMR_TS) |

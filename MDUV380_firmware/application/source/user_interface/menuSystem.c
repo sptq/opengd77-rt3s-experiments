@@ -998,6 +998,12 @@ void menuItemNamePrompt(const menuItemNewData_t *item)
 
 void menuDisplayTitle(const char *title)
 {
+#if defined(HAS_MENU_TILES)
+	if (menuTilesCounting())
+	{
+		return;
+	}
+#endif
 	themeItem_t fgItem, bgItem;
 
 	displayThemeGetForegroundAndBackgroundItems(&fgItem, &bgItem);

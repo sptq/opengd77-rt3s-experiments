@@ -933,6 +933,18 @@ static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
 	{ 0, "" }
 };
 
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &tmpChannel, sizeof(tmpChannel) },
+	{ &RxCSSIndex, sizeof(RxCSSIndex) },
+	{ &TxCSSIndex, sizeof(TxCSSIndex) },
+	{ &RxCSSType, sizeof(RxCSSType) },
+	{ &TxCSSType, sizeof(TxCSSType) },
+	{ &hasAprsConfig, sizeof(hasAprsConfig) },
+	{ &aprsConfigName, sizeof(aprsConfigName) },
+	{ NULL, 0 }
+};
+
 static const menuTile_t tilesFM[] MENU_TILE_CONST =
 {
 	{ "Name",   { CH_DETAILS_NAME, MENU_TILE_END } },
@@ -1121,6 +1133,7 @@ static const char *tileHint(int item)
 #define CHANNEL_TILES(table) \
 { \
 	.tiles = (table), \
+	.state = pageState, \
 	.numTiles = MENU_TILES_MAX, \
 	.rowNames = rowNames, \
 	.toggles = CHANNEL_TOGGLES, \
@@ -1549,7 +1562,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (tmpChannel.txColor < 15)
 						{
 							tmpChannel.txColor++;
-							trxSetDMRColourCode(tmpChannel.txColor);
+							MENU_PAGE_EFFECT(trxSetDMRColourCode(tmpChannel.txColor));
 						}
 					}
 					break;
@@ -1566,7 +1579,7 @@ static void handleEvent(uiEvent_t *ev)
 						bool voicePromptWasPlaying = voicePromptsIsPlaying();
 
 						cssIncrementFromEvent(ev, &tmpChannel.rxTone, &RxCSSIndex, &RxCSSType);
-						trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone);
+						MENU_PAGE_EFFECT(trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone));
 						announceCSSCode(tmpChannel.rxTone, RxCSSType,
 								(((voicePromptWasPlaying == false) && (nonVolatileSettings.audioPromptMode > AUDIO_PROMPT_MODE_VOICE_LEVEL_2)) ? DIRECTION_RECEIVE : DIRECTION_NONE),
 								(voicePromptWasPlaying == false), AUDIO_PROMPT_MODE_VOICE_LEVEL_1);
@@ -1673,7 +1686,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (nonVolatileSettings.txPowerLevel < (MAX_POWER_SETTING_NUM - 1))
 						{
 							settingsIncrement(nonVolatileSettings.txPowerLevel, 1);
-							trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel);
+							MENU_PAGE_EFFECT(trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel));
 						}
 					}
 					else if (tmpChannel.libreDMR_Power < (MAX_POWER_SETTING_NUM + CODEPLUG_MIN_PER_CHANNEL_POWER))
@@ -1791,7 +1804,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (tmpChannel.txColor > 0)
 						{
 							tmpChannel.txColor--;
-							trxSetDMRColourCode(tmpChannel.txColor);
+							MENU_PAGE_EFFECT(trxSetDMRColourCode(tmpChannel.txColor));
 						}
 					}
 					break;
@@ -1808,7 +1821,7 @@ static void handleEvent(uiEvent_t *ev)
 						bool voicePromptWasPlaying = voicePromptsIsPlaying();
 
 						cssDecrementFromEvent(ev, &tmpChannel.rxTone, &RxCSSIndex, &RxCSSType);
-						trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone);
+						MENU_PAGE_EFFECT(trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone));
 						announceCSSCode(tmpChannel.rxTone, RxCSSType,
 								(((voicePromptWasPlaying == false) && (nonVolatileSettings.audioPromptMode > AUDIO_PROMPT_MODE_VOICE_LEVEL_2)) ? DIRECTION_RECEIVE : DIRECTION_NONE),
 								(voicePromptWasPlaying == false), AUDIO_PROMPT_MODE_VOICE_LEVEL_1);
@@ -1933,7 +1946,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (nonVolatileSettings.txPowerLevel > 0)
 						{
 							settingsDecrement(nonVolatileSettings.txPowerLevel, 1);
-							trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel);
+							MENU_PAGE_EFFECT(trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel));
 						}
 					}
 					else if (tmpChannel.libreDMR_Power > 0)

@@ -95,6 +95,12 @@ static bool tileItemApplies(int item)
 	}
 }
 
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &soundBeepVolumeDivider, sizeof(soundBeepVolumeDivider) },
+	{ NULL, 0 }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "Prompt", { OPTIONS_AUDIO_PROMPT_MODE, MENU_TILE_END } },
@@ -114,6 +120,7 @@ _Static_assert(NUM_SOUND_MENU_ITEMS == 11, "a new entry needs a place in pageTil
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
+	.state = pageState,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.toggles = (MENU_TILE_BIT(OPTIONS_MENU_RX_TALKER_BEGIN_BEEP)),
 	.applies = tileItemApplies
@@ -541,28 +548,28 @@ static void handleEvent(uiEvent_t *ev)
 					if (nonVolatileSettings.micGainDMR < 15)
 					{
 						settingsIncrement(nonVolatileSettings.micGainDMR, 1);
-						HRC6000SetMicGainDMR(nonVolatileSettings.micGainDMR);
+						MENU_PAGE_EFFECT(HRC6000SetMicGainDMR(nonVolatileSettings.micGainDMR));
 					}
 					break;
 				case OPTIONS_MIC_GAIN_FM: // FM Mic gain
 					if (nonVolatileSettings.micGainFM < FM_MIC_GAIN_MAX)
 					{
 						settingsIncrement(nonVolatileSettings.micGainFM, 1);
-						trxSetMicGainFM(nonVolatileSettings.micGainFM);
+						MENU_PAGE_EFFECT(trxSetMicGainFM(nonVolatileSettings.micGainFM));
 					}
 					break;
 				case OPTIONS_VOX_THRESHOLD:
 					if (nonVolatileSettings.voxThreshold < 30U)
 					{
 						settingsIncrement(nonVolatileSettings.voxThreshold, 1);
-						voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits);
+						MENU_PAGE_EFFECT(voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits));
 					}
 					break;
 				case OPTIONS_VOX_TAIL:
 					if (nonVolatileSettings.voxTailUnits < (1U + 10U)) // 5 seconds max (1 == 1ms, > 1 == 500ms each)
 					{
 						settingsIncrement(nonVolatileSettings.voxTailUnits, 1);
-						voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits);
+						MENU_PAGE_EFFECT(voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits));
 					}
 					break;
 				case OPTIONS_AUDIO_PROMPT_MODE:
@@ -575,7 +582,7 @@ static void handleEvent(uiEvent_t *ev)
 					if (nonVolatileSettings.dmrRxAGC < DMR_RX_AGC_MAX)
 					{
 						settingsIncrement(nonVolatileSettings.dmrRxAGC, 1);
-						soundDMRRxAGCSettingsChanged();
+						MENU_PAGE_EFFECT(soundDMRRxAGCSettingsChanged());
 					}
 					break;
 #if defined(PLATFORM_MD9600)
@@ -660,14 +667,14 @@ static void handleEvent(uiEvent_t *ev)
 					if (nonVolatileSettings.micGainDMR > 0)
 					{
 						settingsDecrement(nonVolatileSettings.micGainDMR, 1);
-						HRC6000SetMicGainDMR(nonVolatileSettings.micGainDMR);
+						MENU_PAGE_EFFECT(HRC6000SetMicGainDMR(nonVolatileSettings.micGainDMR));
 					}
 					break;
 				case OPTIONS_MIC_GAIN_FM: // FM Mic gain
 					if (nonVolatileSettings.micGainFM > FM_MIC_GAIN_MIN)
 					{
 						settingsDecrement(nonVolatileSettings.micGainFM, 1);
-						trxSetMicGainFM(nonVolatileSettings.micGainFM);
+						MENU_PAGE_EFFECT(trxSetMicGainFM(nonVolatileSettings.micGainFM));
 					}
 					break;
 				case OPTIONS_VOX_THRESHOLD:
@@ -675,14 +682,14 @@ static void handleEvent(uiEvent_t *ev)
 					if (nonVolatileSettings.voxThreshold > 2U)
 					{
 						settingsDecrement(nonVolatileSettings.voxThreshold, 1);
-						voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits);
+						MENU_PAGE_EFFECT(voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits));
 					}
 					break;
 				case OPTIONS_VOX_TAIL:
 					if (nonVolatileSettings.voxTailUnits > 1U) // 1ms tail minimum.
 					{
 						settingsDecrement(nonVolatileSettings.voxTailUnits, 1);
-						voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits);
+						MENU_PAGE_EFFECT(voxSetParameters(nonVolatileSettings.voxThreshold, nonVolatileSettings.voxTailUnits));
 					}
 					break;
 				case OPTIONS_AUDIO_PROMPT_MODE:
@@ -691,7 +698,7 @@ static void handleEvent(uiEvent_t *ev)
 						// Stop the voice prompt playback as soon as the level is set to 'Beep'
 						if ((nonVolatileSettings.audioPromptMode == AUDIO_PROMPT_MODE_VOICE_THRESHOLD) && voicePromptsIsPlaying())
 						{
-							voicePromptsTerminate();
+							MENU_PAGE_EFFECT(voicePromptsTerminate());
 						}
 
 						settingsDecrement(nonVolatileSettings.audioPromptMode, 1);
@@ -701,7 +708,7 @@ static void handleEvent(uiEvent_t *ev)
 					if (nonVolatileSettings.dmrRxAGC > 0)
 					{
 						settingsDecrement(nonVolatileSettings.dmrRxAGC, 1);
-						soundDMRRxAGCSettingsChanged();
+						MENU_PAGE_EFFECT(soundDMRRxAGCSettingsChanged());
 					}
 					break;
 #if defined(PLATFORM_MD9600)

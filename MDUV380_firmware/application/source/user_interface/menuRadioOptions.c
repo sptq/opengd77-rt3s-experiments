@@ -612,7 +612,7 @@ static void handleEvent(uiEvent_t *ev)
 						newVal = SAFE_MIN((newVal + (BUTTONCHECK_DOWN(ev, BUTTON_SK2) ? 10 : 100)), 4100);
 
 						settingsSet(nonVolatileSettings.userPower, newVal);
-						trxUpdate_PA_DAC_Drive();
+						MENU_PAGE_EFFECT(trxUpdate_PA_DAC_Drive());
 					}
 					break;
 				case RADIO_OPTIONS_MENU_DMR_CRC:
@@ -728,7 +728,7 @@ static void handleEvent(uiEvent_t *ev)
 						newVal = SAFE_MAX((newVal - (BUTTONCHECK_DOWN(ev, BUTTON_SK2) ? 10 : 100)), 0);
 
 						settingsSet(nonVolatileSettings.userPower, newVal);
-						trxUpdate_PA_DAC_Drive();
+						MENU_PAGE_EFFECT(trxUpdate_PA_DAC_Drive());
 					}
 					break;
 				case RADIO_OPTIONS_MENU_DMR_CRC:

@@ -45,9 +45,17 @@ typedef struct
 	char    name[7];                    // 6 characters
 } menuTileRowName_t;
 
+// What the knob changes on a page, besides nonVolatileSettings. The last one has the size 0
+typedef struct
+{
+	void   *data;
+	size_t  size;
+} menuTileState_t;
+
 typedef struct
 {
 	const menuTile_t *tiles;
+	const menuTileState_t *state;       // NULL: only nonVolatileSettings
 	uint8_t           numTiles;
 	bool              noQuickkeys;      // SK2 + digit is not for this page
 	const menuTileRowName_t *rowNames;  // names of the entries behind the tiles, the last one has an empty name
@@ -104,10 +112,14 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev));
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart);
 // menuSystem.c
 void menuTilesClose(void);     // another menu: no tiles
+bool menuTilesHoldsRender(void); // display driver: a list is being drawn over the page, no displayRender() yet
 bool menuTilesOwnTitle(void);  // the title is that of a page with tiles: no "1/22"
 
 // In the code of the pages. Without tiles (other radios) they are what the pages did before
 #define MENU_PAGE_OPEN(layout)        menuTilesOpen(layout)
+// The list of the values is made by stepping through them. What acts at once (hardware) has to wait then
+bool menuTilesCounting(void);
+#define MENU_PAGE_EFFECT(call)        do { if (menuTilesCounting() == false) { call; } } while (0)
 #define MENU_PAGE_TITLE(title)        menuTilesTitle(title)
 #define MENU_PAGE_LAST_ITERATION      MENU_TILES_LAST_ITERATION
 #define MENU_PAGE_ITEM(numItems, i)   menuTilesItem(i)
@@ -115,6 +127,7 @@ bool menuTilesOwnTitle(void);  // the title is that of a page with tiles: no "1/
 #define MENU_PAGE_EVENT(ev, handler)  menuTilesHandleEvent(ev, handler)
 #else
 #define MENU_PAGE_OPEN(layout)
+#define MENU_PAGE_EFFECT(call)        call
 #define MENU_PAGE_TITLE(title)        (title)
 #define MENU_PAGE_LAST_ITERATION      MENU_END_ITERATION_VALUE
 #define MENU_PAGE_ITEM(numItems, i)   menuGetMenuOffset(numItems, i)

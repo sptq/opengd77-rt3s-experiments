@@ -481,6 +481,12 @@ static void quickkeyCycle(int slot, bool forward)
 	int choice = quickkeyChoiceIndex(slotValues[slot]);
 	int position = ((choice < 0) ? 0 : (choice + (hasCustomOriginal ? 1 : 0)));
 
+#if defined(HAS_MENU_TILES)
+	if (menuTilesCounting() && (position == (forward ? (numPositions - 1) : 0)))
+	{
+		return; // the list of the choices has an end
+	}
+#endif
 	position = (position + (forward ? 1 : (numPositions - 1))) % numPositions;
 
 	if (hasCustomOriginal)
@@ -540,6 +546,12 @@ static bool quickkeysStore(void)
 #if defined(HAS_MENU_TILES)
 // Fork: the tiles of this page, see menuTiles.h
 // Each slot is on its own key
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &slotValues, sizeof(slotValues) },
+	{ NULL, 0 }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "SK2 1",  { 1, MENU_TILE_END } },
@@ -558,6 +570,7 @@ _Static_assert(QUICKKEYS_NUM_SLOTS == 10, "one tile per slot");
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
+	.state = pageState,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.noQuickkeys = true
 };

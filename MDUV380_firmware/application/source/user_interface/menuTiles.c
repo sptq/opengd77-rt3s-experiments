@@ -31,6 +31,13 @@ static bool selecting;
 static bool knobUsed;                    // on a tile with more settings: GREEN saves instead of opening it
 static int8_t pressedTile;               // its number key again: the other settings of the tile
 static bool ownTitle;
+static bool counting;                    // stepping through the values, see valueList()
+static bool listShown;                   // the list of the values is on the screen
+static int16_t cell;                     // while counting: place of the value in the list, below 0: do not draw
+static uint8_t cellColumns;
+static int16_t listAt;                   // place of the current value
+static uint8_t valueLen;
+static bool hold;                        // the screen is not complete yet: displayRender() waits
 static uint16_t valueHash;               // text of the selected entry: did a key change it?
 static char selectedText[SCREEN_LINE_BUFFER_SIZE + 4];
 static bool selectedHasValue;            // the knob changes it
@@ -204,6 +211,7 @@ void menuTilesOpen(const menuTiles_t *newLayout)
 	listView = false;
 	selecting = false;
 	knobUsed = false;
+	listShown = false;
 	pressedTile = -1;
 	if (menuDataGlobal.currentItemIndex == 0)
 	{
@@ -249,7 +257,7 @@ const char *menuTilesTitle(const char *pageTitle)
 {
 	int tile = tileOf(menuDataGlobal.currentItemIndex);
 
-	ownTitle = true;
+	ownTitle = (counting == false); // no title then
 	if (listView)
 	{
 		return layout->tiles[tile].name;
@@ -261,8 +269,22 @@ const char *menuTilesTitle(const char *pageTitle)
 	return pageTitle;
 }
 
+bool menuTilesHoldsRender(void)
+{
+	return (hold || counting);
+}
+
+bool menuTilesCounting(void)
+{
+	return counting;
+}
+
 int menuTilesItem(int loopOffset)
 {
+	if (counting)
+	{
+		return ((loopOffset == MENU_START_ITERATION_VALUE) ? menuDataGlobal.currentItemIndex : MENU_OFFSET_AFTER_LAST_ENTRY);
+	}
 	if (isQuickkeyView())
 	{
 		return ((loopOffset == 0) ? menuDataGlobal.currentItemIndex : MENU_OFFSET_BEFORE_FIRST_ENTRY);
@@ -407,6 +429,42 @@ static const char *rowName(int item, const char *other)
 	return other;
 }
 
+static uint16_t hashOf(const char *p)
+{
+	uint16_t hash = 0;
+
+	for (; *p; p++)
+	{
+		hash = (uint16_t)((hash * 31U) + (uint8_t)*p);
+	}
+	return hash;
+}
+
+// The list of the values, over the tiles
+#define LIST_Y            (MENU_HEADER_HEIGHT + 1)
+#define LIST_ROW_H         9
+#define LIST_ROWS          9
+#define LIST_BIG_ROWS      5  // up to 5 values in large letters
+#define LIST_COLUMNS       3
+#define LIST_MAX           320
+#define LIST_MAX_MS        150U
+#define LIST_STATE_SIZE    256
+
+static void drawListCell(int item, const char *text, bool selected)
+{
+	bool big = (cellColumns == 0);
+	int16_t w = (DISPLAY_SIZE_X / (big ? 1 : cellColumns));
+	int16_t h = (big ? MENU_ENTRY_HEIGHT : LIST_ROW_H);
+	int16_t x = ((cell / LIST_ROWS) * w);
+	int16_t y = (LIST_Y + ((cell % LIST_ROWS) * h));
+	char buf[SCREEN_LINE_BUFFER_SIZE];
+
+	snprintf(buf, sizeof(buf), "%.*s", ((w - 4) / (big ? 8 : 6)), text);
+	drawBackground(x, y, (w - 1), h, selected);
+	drawText((x + 3), (y + (big ? 0 : 1)), buf, (big ? FONT_SIZE_3 : (selected ? FONT_SIZE_1_BOLD : FONT_SIZE_1)), valueColour(item, false, text, THEME_ITEM_FG_MENU_ITEM), selected);
+	displayThemeResetToDefault();
+}
+
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart)
 {
 	char value[SCREEN_LINE_BUFFER_SIZE + 1];
@@ -416,13 +474,22 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 		return false;
 	}
 
+	if (counting)
+	{
+		const char *p = (entryText + ((optStart > 0) ? optStart : 0));
+
+		valueHash = hashOf(p);
+		valueLen = (uint8_t)SAFE_MAX(valueLen, strlen(p));
+		if (cell >= 0)
+		{
+			drawListCell(item, p, (cell == listAt));
+		}
+		return true;
+	}
+
 	if (item == menuDataGlobal.currentItemIndex)
 	{
-		valueHash = 0;
-		for (const char *p = entryText; *p; p++)
-		{
-			valueHash = (uint16_t)((valueHash * 31U) + (uint8_t)*p);
-		}
+		valueHash = hashOf(entryText + ((optStart > 0) ? optStart : 0));
 		snprintf(selectedText, sizeof(selectedText), "%s", entryText);
 		selectedHasValue = ((optStart > 0) || isItem(layout->toggles, item));
 		selectedValueStart = (int8_t)((optStart > 0) ? optStart : 0);
@@ -497,6 +564,110 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 	return true;
 }
 
+static void copyState(uint8_t *buf, bool restore)
+{
+	const menuTileState_t settings[] = { { &nonVolatileSettings, sizeof(nonVolatileSettings) }, { NULL, 0 } };
+	const menuTileState_t *parts[] = { settings, layout->state };
+
+	for (int p = 0; p < 2; p++)
+	{
+		for (const menuTileState_t *s = parts[p]; (s != NULL) && (s->size != 0); s++)
+		{
+			memcpy((restore ? s->data : buf), (restore ? buf : s->data), s->size);
+			buf += s->size;
+		}
+	}
+}
+
+static void stepValue(char key, void (*pageHandler)(uiEvent_t *ev))
+{
+	uiEvent_t k = { .events = KEY_EVENT, .hasEvent = true };
+
+	k.keys.key = key;
+	k.keys.event = (KEY_MOD_UP | KEY_MOD_PRESS);
+	pageHandler(&k);
+}
+
+// Turns the knob until the value does not change any more. Returns the number of steps, below 0: too many
+static int walk(char key, uint32_t start, void (*pageHandler)(uiEvent_t *ev))
+{
+	int steps = 0;
+	uint16_t before;
+
+	do
+	{
+		before = valueHash;
+		stepValue(key, pageHandler);
+		if ((++steps > LIST_MAX) || ((ticksGetMillis() - start) > LIST_MAX_MS))
+		{
+			return -1;
+		}
+	}
+	while (valueHash != before);
+	return (steps - 1);
+}
+
+// All values of the selected setting, the current one is marked. The page only knows how to go to the next value, so
+// this goes to the first one, counts up to the last one, and goes there once more to draw them. Then all is put back
+static void valueList(void (*pageHandler)(uiEvent_t *ev))
+{
+	uint8_t state[LIST_STATE_SIZE], first[LIST_STATE_SIZE];
+	uint32_t start = ticksGetMillis();
+	int item = menuDataGlobal.currentItemIndex;
+	uiEvent_t r = { .events = FUNCTION_EVENT, .function = FUNC_REDRAW, .hasEvent = true };
+	int at, last;
+
+	copyState(state, false);
+	counting = true;
+	cell = -1;
+	valueLen = 0;
+	at = walk(KEY_LEFT, start, pageHandler);
+	copyState(first, false);
+	last = ((at < 0) ? -1 : walk(KEY_RIGHT, start, pageHandler));
+	if (last > 0)
+	{
+		int perPage;
+
+		cellColumns = (uint8_t)((last < LIST_BIG_ROWS) ? 0 : SAFE_MIN(LIST_COLUMNS, ((last / LIST_ROWS) + 1)));
+		while ((cellColumns > 1) && (((valueLen * 6) + 5) > (DISPLAY_SIZE_X / cellColumns)))
+		{
+			cellColumns--;
+		}
+		perPage = (LIST_ROWS * SAFE_MAX(cellColumns, 1));
+
+		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG);
+		displayFillRect(0, LIST_Y, DISPLAY_SIZE_X, (TILE_INFO_Y - LIST_Y), false);
+		if (last >= perPage)
+		{
+			char pos[12];
+
+			snprintf(pos, sizeof(pos), " %d/%d", ((at / perPage) + 1), ((last / perPage) + 1));
+			displayThemeApply(THEME_ITEM_BG_MENU_NAME, THEME_ITEM_BG);
+			displayFillRect((DISPLAY_SIZE_X - 3 - ((int16_t)strlen(pos) * 6)), 2, ((int16_t)strlen(pos) * 6), (MENU_HEADER_HEIGHT - 4), false);
+			drawText((DISPLAY_SIZE_X - 3 - ((int16_t)strlen(pos) * 6)), 4, pos, FONT_SIZE_1, THEME_ITEM_FG_DECORATION, false);
+		}
+
+		copyState(first, true);
+		listAt = (int16_t)(at % perPage);
+		cell = (int16_t)(-(at / perPage) * perPage);
+		pageHandler(&r);
+		for (int i = 0; i < last; i++)
+		{
+			cell++;
+			if (cell >= perPage)
+			{
+				break;
+			}
+			stepValue(KEY_RIGHT, pageHandler);
+		}
+	}
+	copyState(state, true);
+	counting = false;
+	listShown = (last > 0);
+	menuDataGlobal.currentItemIndex = item;
+	displayThemeResetToDefault();
+}
+
 static void drawHint(int16_t y, const char *text)
 {
 	drawText(4, y, text, FONT_SIZE_1, THEME_ITEM_FG_DECORATION, false);
@@ -510,7 +681,7 @@ void menuTilesFinish(void)
 	const char *green;
 	const char *hint;
 
-	if (isQuickkeyView())
+	if (counting || isQuickkeyView())
 	{
 		return;
 	}
@@ -695,6 +866,7 @@ static void digit(uiEvent_t *ev, int n, void (*pageHandler)(uiEvent_t *ev))
 void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 {
 	int tile = tileOf(menuDataGlobal.currentItemIndex);
+	bool list = listShown;
 	bool sk2 = (BUTTONCHECK_DOWN(ev, BUTTON_SK2) != 0);
 
 	if (ev->events & FUNCTION_EVENT)
@@ -725,6 +897,18 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 		{
 			pageHandler(ev);
 		}
+		return;
+	}
+
+	listShown = false;
+	if (list && (KEYCHECK_SHORTUP(ev->keys, KEY_GREEN) || KEYCHECK_SHORTUP(ev->keys, KEY_RED)))
+	{
+		redraw(ev, pageHandler); // only closes the list
+		return;
+	}
+	if (list && (ev->keys.key != 0) && ((ev->keys.key == KEY_GREEN) || (ev->keys.key == KEY_RED)))
+	{
+		listShown = true; // pressed, wait for the release
 		return;
 	}
 
@@ -791,6 +975,21 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 			}
 			knobUsed = true;
 		}
+	}
+
+	if (((ev->keys.key == KEY_LEFT) || (ev->keys.key == KEY_RIGHT)) && selectedHasValue && isItem(~(layout->typed | layout->noKnob | layout->actions), menuDataGlobal.currentItemIndex))
+	{
+		int menuNum = menuSystemGetCurrentMenuNumber();
+
+		hold = true;
+		pageHandler(ev);
+		if ((menuSystemGetCurrentMenuNumber() == menuNum) && ((ev->keys.event & (KEY_MOD_UP | KEY_MOD_PRESS)) != 0))
+		{
+			valueList(pageHandler);
+		}
+		hold = false;
+		displayRender();
+		return;
 	}
 
 	pageHandler(ev);

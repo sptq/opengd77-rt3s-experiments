@@ -661,7 +661,7 @@ static void handleEvent(uiEvent_t *ev)
 					}
 
 #if defined(PLATFORM_MD380) || defined(PLATFORM_MDUV380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD2017)
-					displayLightTrigger(true);
+					MENU_PAGE_EFFECT(displayLightTrigger(true));
 #endif
 					break;
 
@@ -681,7 +681,7 @@ static void handleEvent(uiEvent_t *ev)
 
 						if ((nonVolatileSettings.backlightMode == BACKLIGHT_MODE_MANUAL) && (!displayIsLit))
 						{
-							gpioSetDisplayBacklightIntensityPercentage(nonVolatileSettings.displayBacklightPercentageOff);
+							MENU_PAGE_EFFECT(gpioSetDisplayBacklightIntensityPercentage(nonVolatileSettings.displayBacklightPercentageOff));
 						}
 					}
 					break;
@@ -692,7 +692,7 @@ static void handleEvent(uiEvent_t *ev)
 					{
 						settingsIncrement(nonVolatileSettings.displayContrast, 1);
 					}
-					displaySetContrast(nonVolatileSettings.displayContrast);
+					MENU_PAGE_EFFECT(displaySetContrast(nonVolatileSettings.displayContrast));
 					break;
 #endif
 				case DISPLAY_MENU_BACKLIGHT_MODE:
@@ -742,7 +742,7 @@ static void handleEvent(uiEvent_t *ev)
 					}
 
 #if defined(PLATFORM_MD380) || defined(PLATFORM_MDUV380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD2017)
-					displayLightTrigger(true);
+					MENU_PAGE_EFFECT(displayLightTrigger(true));
 #endif
 					break;
 #endif
@@ -797,7 +797,7 @@ static void handleEvent(uiEvent_t *ev)
 					if (emcomStyleGet() < (EMCOM_STYLE_COUNT - 1))
 					{
 						emcomStyleSet((emcomStyle_t)(emcomStyleGet() + 1)); // Classic, EMCOM, mono, contrast
-						emcomApplyStyle();
+						MENU_PAGE_EFFECT(emcomApplyStyle());
 					}
 					break;
 
@@ -805,7 +805,7 @@ static void handleEvent(uiEvent_t *ev)
 					if (emcomStyleEnabled())
 					{
 						settingsSetOptionBit(BIT_UI_EMCOM_BUILTIN_PALETTE, true);
-						emcomApplyStyle();
+						MENU_PAGE_EFFECT(emcomApplyStyle());
 					}
 					break;
 #endif
@@ -816,7 +816,7 @@ static void handleEvent(uiEvent_t *ev)
 					{
 						uint8_t state = LedRead(LED_GREEN);
 						settingsSetOptionBit(BIT_ALL_LEDS_DISABLED, false);
-						LedWriteDirect(LED_GREEN, state);
+						MENU_PAGE_EFFECT(LedWriteDirect(LED_GREEN, state));
 					}
 					break;
 #endif
@@ -906,7 +906,7 @@ static void handleEvent(uiEvent_t *ev)
 
 					checkMinBacklightValue();
 #if defined(PLATFORM_MD380) || defined(PLATFORM_MDUV380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD2017)
-					displayLightTrigger(true);
+					MENU_PAGE_EFFECT(displayLightTrigger(true));
 #endif
 					break;
 
@@ -921,7 +921,7 @@ static void handleEvent(uiEvent_t *ev)
 
 					if ((nonVolatileSettings.backlightMode == BACKLIGHT_MODE_MANUAL) && (!displayIsLit))
 					{
-						gpioSetDisplayBacklightIntensityPercentage(nonVolatileSettings.displayBacklightPercentageOff);
+						MENU_PAGE_EFFECT(gpioSetDisplayBacklightIntensityPercentage(nonVolatileSettings.displayBacklightPercentageOff));
 					}
 					break;
 
@@ -931,7 +931,7 @@ static void handleEvent(uiEvent_t *ev)
 					{
 						settingsDecrement(nonVolatileSettings.displayContrast, 1);
 					}
-					displaySetContrast(nonVolatileSettings.displayContrast);
+					MENU_PAGE_EFFECT(displaySetContrast(nonVolatileSettings.displayContrast));
 					break;
 #endif
 				case DISPLAY_MENU_BACKLIGHT_MODE:
@@ -975,7 +975,7 @@ static void handleEvent(uiEvent_t *ev)
 
 					checkMinBacklightValue();
 #if defined(PLATFORM_MD380) || defined(PLATFORM_MDUV380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD2017)
-					displayLightTrigger(true);
+					MENU_PAGE_EFFECT(displayLightTrigger(true));
 #endif
 					break;
 #endif
@@ -1030,7 +1030,7 @@ static void handleEvent(uiEvent_t *ev)
 					if (emcomStyleGet() > EMCOM_STYLE_CLASSIC)
 					{
 						emcomStyleSet((emcomStyle_t)(emcomStyleGet() - 1));
-						emcomApplyStyle();
+						MENU_PAGE_EFFECT(emcomApplyStyle());
 					}
 					break;
 
@@ -1038,7 +1038,7 @@ static void handleEvent(uiEvent_t *ev)
 					if (emcomStyleEnabled())
 					{
 						settingsSetOptionBit(BIT_UI_EMCOM_BUILTIN_PALETTE, false);
-						emcomApplyStyle();
+						MENU_PAGE_EFFECT(emcomApplyStyle());
 					}
 					break;
 #endif
@@ -1047,7 +1047,7 @@ static void handleEvent(uiEvent_t *ev)
 				case DISPLAY_ALL_LEDS_ENABLED:
 					if (settingsIsOptionBitSet(BIT_ALL_LEDS_DISABLED) == false)
 					{
-						LedWriteDirect(LED_GREEN, 0);
+						MENU_PAGE_EFFECT(LedWriteDirect(LED_GREEN, 0));
 						settingsSetOptionBit(BIT_ALL_LEDS_DISABLED, true);
 					}
 					break;
@@ -1138,7 +1138,7 @@ static void updateBacklightMode(uint8_t mode)
 				settingsSet(nonVolatileSettings.backLightTimeout, (uint8_t) BACKLIGHT_TIMEOUT_STEP);
 			}
 		case BACKLIGHT_MODE_AUTO:
-			displayLightTrigger(true);
+			MENU_PAGE_EFFECT(displayLightTrigger(true));
 			break;
 	}
 }
@@ -1153,7 +1153,7 @@ static void setDisplayInvert(bool invert)
 	settingsSetOptionBit(BIT_INVERSE_VIDEO, invert);
 	// Need to perform a full reset on the display to change back to non-inverted
 #if defined(PLATFORM_MD380) || defined(PLATFORM_MDUV380) || defined(PLATFORM_RT84_DM1701) || defined(PLATFORM_MD2017)
-	displaySetInvertedState(settingsIsOptionBitSet(BIT_INVERSE_VIDEO));
+	MENU_PAGE_EFFECT(displaySetInvertedState(settingsIsOptionBitSet(BIT_INVERSE_VIDEO)));
 #else
 	displayInit(settingsIsOptionBitSet(BIT_INVERSE_VIDEO));
 #endif

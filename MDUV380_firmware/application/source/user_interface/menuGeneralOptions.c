@@ -609,7 +609,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (settingsIsOptionBitSet(BIT_TRACKBALL_FAST_MOTION) == false)
 						{
 							settingsSetOptionBit(BIT_TRACKBALL_FAST_MOTION, true);
-							trackballSetMotion(true);
+							MENU_PAGE_EFFECT(trackballSetMotion(true));
 						}
 					}
 					break;
@@ -689,7 +689,7 @@ static void handleEvent(uiEvent_t *ev)
 
 						if (currentGPSMode == GPS_MODE_OFF)
 						{
-							gpsOn();
+							MENU_PAGE_EFFECT(gpsOn());
 						}
 
 						currentGPSMode++;
@@ -748,7 +748,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (settingsIsOptionBitSet(BIT_TRACKBALL_FAST_MOTION))
 						{
 							settingsSetOptionBit(BIT_TRACKBALL_FAST_MOTION, false);
-							trackballSetMotion(false);
+							MENU_PAGE_EFFECT(trackballSetMotion(false));
 						}
 						else
 						{
@@ -836,7 +836,7 @@ static void handleEvent(uiEvent_t *ev)
 
 						if (currentGPSMode == GPS_MODE_OFF)
 						{
-							gpsOff();
+							MENU_PAGE_EFFECT(gpsOff());
 						}
 					}
 					break;

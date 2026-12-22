@@ -3231,6 +3231,12 @@ static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
 	{ 0, "" }
 };
 
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &uiDataGlobal.QuickMenu, sizeof(uiDataGlobal.QuickMenu) },
+	{ NULL, 0 }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "VFO",    { VFO_SCREEN_QUICK_MENU_VFO_A_B, MENU_TILE_END } },
@@ -3251,6 +3257,7 @@ _Static_assert(NUM_VFO_SCREEN_QUICK_MENU_ITEMS == 13, "a new entry needs a place
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
+	.state = pageState,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.rowNames = rowNames,
 	.colour = tileColour,

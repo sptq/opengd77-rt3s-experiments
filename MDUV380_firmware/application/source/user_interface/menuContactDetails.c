@@ -76,6 +76,13 @@ static const char *tileHint(int item)
 	return ((item == CONTACT_DETAILS_NAME) ? "Keys: write  Knob: cursor" : "Keys: digits  Knob: delete");
 }
 
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &tmpContact, sizeof(tmpContact) },
+	{ &digits, sizeof(digits) },
+	{ NULL, 0 }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "Name",   { CONTACT_DETAILS_NAME, MENU_TILE_END } },
@@ -88,6 +95,7 @@ _Static_assert(NUM_CONTACT_DETAILS_ITEMS == 4, "a new entry needs a place in pag
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
+	.state = pageState,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.noQuickkeys = true,
 	.typed = (MENU_TILE_BIT(CONTACT_DETAILS_NAME) |
