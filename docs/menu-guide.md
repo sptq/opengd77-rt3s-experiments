@@ -1,7 +1,8 @@
 # Menu guide
 
 How to use the menu of the RT3S, in the order of the main menu. For the radio's features in depth see the
-[README](../README.md#fork-features-rt3s--mduv380), for one page to print the [quick reference](menu-quickref.md), and for the people who change the code, [menu-notes.md](menu-notes.md).
+[README](../README.md#fork-features-rt3s--mduv380), for the keys at a glance the
+[quick reference](menu-quickref.md), for all entries as text the [menu tree](menu-tree.md), and for the people who change the code, [menu-notes.md](menu-notes.md).
 
 Everything here is for the EMCOM screen style, the default. The *Classic* style shows the same entries as lists.
 New entries and functions are marked 🆕.
@@ -37,7 +38,6 @@ New entries and functions are marked 🆕.
 * **Short lists have numbers**: in zones and contacts with up to 10 entries, a number key opens the entry.
 * **A decoder for each tile**: DTMF, CW and STQC open directly, and each can be put on a quickkey.
 * **Receive screens alike**: state on the left, frequency on the right, always at the same place.
-* **Last reception on the main screen**: without a position the *POS* line shows how strong and how long ago the last signal was.
 
 ## Basics
 
