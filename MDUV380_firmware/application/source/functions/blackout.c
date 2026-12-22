@@ -28,7 +28,7 @@ static bool active = false;
 bool blackoutActive(void)
 {
 #if defined(HAS_MENU_TILES)
-	return (active || menuTilesCounting()); // no voice prompts while the values are listed
+	return (active || menuTilesQuiet()); // no voice prompts while the values are listed
 #else
 	return active;
 #endif

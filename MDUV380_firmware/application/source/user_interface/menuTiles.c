@@ -23,6 +23,7 @@
 #if defined(HAS_MENU_TILES)
 
 #define TILE_CHARS        6
+#define BOX_MS          2000U  // the box with the values goes away
 #define HINT_Y            88  // under the second row of tiles
 
 static const menuTiles_t *layout = NULL; // NULL: the current menu has no tiles
@@ -33,9 +34,14 @@ static int8_t pressedTile;               // its number key again: the other sett
 static bool ownTitle;
 static const char *pathTitle;
 static bool counting;                    // stepping through the values, see valueList()
-static bool listShown;                   // the list of the values is on the screen
+static bool listShown;                   // the box with the values is on the screen
 static int16_t cell;                     // while counting: place of the value in the list, below 0: do not draw
-static uint8_t cellColumns;
+static uint8_t boxX, boxW;
+static uint8_t selectedColumn;           // of the selected tile on the screen
+static int16_t numbers;                  // while counting: values that are numbers
+static uint32_t boxMs;
+static int8_t noValues;                  // setting with too many values to count them
+static bool quiet;                       // no voice prompts
 static int16_t listAt;                   // place of the current value
 static uint8_t valueLen;
 static bool hold;                        // the screen is not complete yet: displayRender() waits
@@ -212,7 +218,9 @@ void menuTilesOpen(const menuTiles_t *newLayout)
 	listView = false;
 	selecting = false;
 	knobUsed = false;
-	listShown = false;
+	listShown = true; // the first tick draws the slider
+	boxMs = (ticksGetMillis() - BOX_MS);
+	noValues = -1;
 	pressedTile = -1;
 	if (menuDataGlobal.currentItemIndex == 0)
 	{
@@ -279,6 +287,11 @@ const char *menuTilesTitle(const char *pageTitle)
 bool menuTilesHoldsRender(void)
 {
 	return (hold || counting);
+}
+
+bool menuTilesQuiet(void)
+{
+	return (counting || quiet);
 }
 
 bool menuTilesCounting(void)
@@ -447,28 +460,36 @@ static uint16_t hashOf(const char *p)
 	return hash;
 }
 
-// The list of the values, over the tiles
-#define LIST_Y            (MENU_HEADER_HEIGHT + 1)
-#define LIST_ROW_H         9
-#define LIST_ROWS          9
-#define LIST_BIG_ROWS      5  // up to 5 values in large letters
-#define LIST_COLUMNS       3
-#define LIST_MAX           320
-#define LIST_MAX_MS        150U
-#define LIST_STATE_SIZE    256
+// The values of a setting while the knob is turned, on the page itself: words in a box beside the tile, numbers as a
+// slider in the line at the bottom. Nothing has to be closed: all keys work as if it was not there
+#define BOX_ROW_H         10
+#define BOX_ROWS           8
+#define LIST_MAX         320
+#define LIST_MAX_MS     150U
+#define LIST_STATE_SIZE  256
+#define SLIDER_MIN         4  // fewer numbers are a list
 
-static void drawListCell(int item, const char *text, bool selected)
+// "67.0Hz", "-3dB", "+ 1:00", "D023N"
+static bool isNumber(const char *p)
 {
-	bool big = (cellColumns == 0);
-	int16_t w = (DISPLAY_SIZE_X / (big ? 1 : cellColumns));
-	int16_t h = (big ? MENU_ENTRY_HEIGHT : LIST_ROW_H);
-	int16_t x = ((cell / LIST_ROWS) * w);
-	int16_t y = (LIST_Y + ((cell % LIST_ROWS) * h));
+	while ((*p == '-') || (*p == '+') || (*p == ' ') || (*p == 'D'))
+	{
+		p++;
+	}
+	return ((*p >= '0') && (*p <= '9'));
+}
+
+static void drawBoxRow(int item, const char *text, bool selected)
+{
+	int16_t y = (int16_t)(MENU_HEADER_HEIGHT + 5 + (cell * BOX_ROW_H));
 	char buf[SCREEN_LINE_BUFFER_SIZE];
 
-	snprintf(buf, sizeof(buf), "%.*s", ((w - 4) / (big ? 8 : 6)), text);
-	drawBackground(x, y, (w - 1), h, selected);
-	drawText((x + 3), (y + (big ? 0 : 1)), buf, (big ? FONT_SIZE_3 : (selected ? FONT_SIZE_1_BOLD : FONT_SIZE_1)), valueColour(item, false, text, THEME_ITEM_FG_MENU_ITEM), selected);
+	snprintf(buf, sizeof(buf), "%.*s", ((boxW - 8) / 6), text);
+	if (selected)
+	{
+		drawBackground((boxX + 1), (y - 1), (boxW - 2), BOX_ROW_H, true);
+	}
+	drawText((boxX + 4), y, buf, (selected ? FONT_SIZE_1_BOLD : FONT_SIZE_1), valueColour(item, false, text, THEME_ITEM_FG_MENU_ITEM), selected);
 	displayThemeResetToDefault();
 }
 
@@ -487,9 +508,10 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 
 		valueHash = hashOf(p);
 		valueLen = (uint8_t)SAFE_MAX(valueLen, strlen(p));
+		numbers += (isNumber(p) ? 1 : 0);
 		if (cell >= 0)
 		{
-			drawListCell(item, p, (cell == listAt));
+			drawBoxRow(item, p, (cell == listAt));
 		}
 		return true;
 	}
@@ -518,6 +540,10 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 	char num[2] = { menuTilesKey(k), 0 };
 
 	menuTilesPosition(k, &x, &y);
+	if (selected)
+	{
+		selectedColumn = (tileCells[k] % 4);
+	}
 
 	value[0] = 0;
 	if (listView || (layout->value == NULL) || (layout->value(k, value, sizeof(value)) == false))
@@ -571,6 +597,8 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 	return true;
 }
 
+static void redraw(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev));
+
 static void copyState(uint8_t *buf, bool restore)
 {
 	const menuTileState_t settings[] = { { &nonVolatileSettings, sizeof(nonVolatileSettings) }, { NULL, 0 } };
@@ -614,14 +642,34 @@ static int walk(char key, uint32_t start, void (*pageHandler)(uiEvent_t *ev))
 	return (steps - 1);
 }
 
-// All values of the selected setting, the current one is marked. The page only knows how to go to the next value, so
-// this goes to the first one, counts up to the last one, and goes there once more to draw them. Then all is put back
-static void valueList(void (*pageHandler)(uiEvent_t *ev))
+static void drawSlider(int at, int last, int item)
+{
+	const char *value = &selectedText[selectedValueStart];
+	int16_t w = (int16_t)((150 * at) / last);
+
+	displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG);
+	displayFillRect(0, (TILE_INFO_Y - 1), DISPLAY_SIZE_X, (TILE_SOFTKEYS_Y - TILE_INFO_Y + 1), false);
+	drawText(4, TILE_INFO_Y, selectedText, FONT_SIZE_1, THEME_ITEM_FG_MENU_NAME, false);
+	displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG);
+	displayFillRect((4 + ((selectedValueStart - 1) * 6)), TILE_INFO_Y, (DISPLAY_SIZE_X - 4 - ((selectedValueStart - 1) * 6)), FONT_SIZE_1_HEIGHT, false); // the value goes to the right
+	drawText((DISPLAY_SIZE_X - 4 - ((int16_t)strlen(value) * 6)), TILE_INFO_Y, value, FONT_SIZE_1_BOLD, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), false);
+
+	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+	displayDrawFastHLine(4, (TILE_INFO_Y + 12), 152, true);
+	displayThemeApply(TILE_GOOD, THEME_ITEM_BG);
+	displayFillRect(4, (TILE_INFO_Y + 11), w, 3, false);
+	displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
+	displayFillRect((2 + w), (TILE_INFO_Y + 9), 5, 7, false);
+	displayThemeResetToDefault();
+}
+
+// The page only knows how to go to the next value, so this goes to the first one and counts up to the last one. For
+// the box it goes there once more to draw them. Then all is put back
+static void showValues(void (*pageHandler)(uiEvent_t *ev), bool turned)
 {
 	uint8_t state[LIST_STATE_SIZE], first[LIST_STATE_SIZE];
 	uint32_t start = ticksGetMillis();
 	int item = menuDataGlobal.currentItemIndex;
-	uiEvent_t r = { .events = FUNCTION_EVENT, .function = FUNC_REDRAW, .hasEvent = true };
 	int at, last;
 
 	copyState(state, false);
@@ -630,49 +678,80 @@ static void valueList(void (*pageHandler)(uiEvent_t *ev))
 	valueLen = 0;
 	at = walk(KEY_LEFT, start, pageHandler);
 	copyState(first, false);
+	numbers = 0;
 	last = ((at < 0) ? -1 : walk(KEY_RIGHT, start, pageHandler));
-	if (last > 0)
+	bool slider = ((last >= (SLIDER_MIN - 1)) && ((numbers * 2) > last));
+
+	if (last < 0)
 	{
-		int perPage;
+		noValues = (int8_t)item;
+	}
+	else if (turned && (last > 1) && (slider == false)) // two values: the tile says it all
+	{
+		int rows = SAFE_MIN(BOX_ROWS, (last + 1));
+		int top = CLAMP((at - (rows / 2)), 0, (last + 1 - rows));
+		bool outside = ((selectedColumn == 0) || (selectedColumn == 3));
 
-		cellColumns = (uint8_t)((last < LIST_BIG_ROWS) ? 0 : SAFE_MIN(LIST_COLUMNS, ((last / LIST_ROWS) + 1)));
-		while ((cellColumns > 1) && (((valueLen * 6) + 5) > (DISPLAY_SIZE_X / cellColumns)))
-		{
-			cellColumns--;
-		}
-		perPage = (LIST_ROWS * SAFE_MAX(cellColumns, 1));
-
+		boxW = (uint8_t)SAFE_MIN(((valueLen * 6) + 10), (outside ? 117 : 78)); // the selected tile stays visible
+		boxX = (uint8_t)((selectedColumn < 2) ? (DISPLAY_SIZE_X - 2 - boxW) : 2);
+		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+		displayFillRect((boxX - 1), (MENU_HEADER_HEIGHT + 2), (boxW + 2), ((rows * BOX_ROW_H) + 4), false);
 		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG);
-		displayFillRect(0, LIST_Y, DISPLAY_SIZE_X, (TILE_INFO_Y - LIST_Y), false);
-		if (last >= perPage)
-		{
-			char pos[12];
-
-			snprintf(pos, sizeof(pos), " %d/%d", ((at / perPage) + 1), ((last / perPage) + 1));
-			displayThemeApply(THEME_ITEM_BG_MENU_NAME, THEME_ITEM_BG);
-			displayFillRect((DISPLAY_SIZE_X - 3 - ((int16_t)strlen(pos) * 6)), 2, ((int16_t)strlen(pos) * 6), (MENU_HEADER_HEIGHT - 4), false);
-			drawText((DISPLAY_SIZE_X - 3 - ((int16_t)strlen(pos) * 6)), 4, pos, FONT_SIZE_1, THEME_ITEM_FG_DECORATION, false);
-		}
+		displayFillRect(boxX, (MENU_HEADER_HEIGHT + 3), boxW, ((rows * BOX_ROW_H) + 2), false);
 
 		copyState(first, true);
-		listAt = (int16_t)(at % perPage);
-		cell = (int16_t)(-(at / perPage) * perPage);
-		pageHandler(&r);
-		for (int i = 0; i < last; i++)
+		listAt = (int16_t)(at - top);
+		cell = (int16_t)-top;
+		redraw(&(uiEvent_t){ .hasEvent = true }, pageHandler);
+		for (cell++; cell < rows; cell++)
 		{
-			cell++;
-			if (cell >= perPage)
-			{
-				break;
-			}
 			stepValue(KEY_RIGHT, pageHandler);
 		}
+		listShown = true;
+		boxMs = ticksGetMillis();
 	}
 	copyState(state, true);
 	counting = false;
-	listShown = (last > 0);
 	menuDataGlobal.currentItemIndex = item;
+	if (slider)
+	{
+		drawSlider(at, last, item);
+	}
 	displayThemeResetToDefault();
+}
+
+// Draws the page (or turns the knob on it), then the slider or the box over it
+static void showPage(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev), bool turned)
+{
+	int menuNum = menuSystemGetCurrentMenuNumber();
+
+	if (counting)
+	{
+		pageHandler(ev);
+		return;
+	}
+	hold = true;
+	pageHandler(ev);
+	if ((menuSystemGetCurrentMenuNumber() == menuNum) && (isQuickkeyView() == false) && selectedHasValue &&
+			(menuDataGlobal.currentItemIndex != noValues) &&
+			(listView || (opensAtOnce(tileOf(menuDataGlobal.currentItemIndex)) == false)) &&
+			isItem(~(layout->typed | layout->noKnob | layout->actions | layout->toggles), menuDataGlobal.currentItemIndex))
+	{
+		showValues(pageHandler, turned);
+	}
+	hold = false;
+	displayRender();
+}
+
+// Before each event of a menu: the box goes away by itself
+void menuTilesTick(uiEvent_t *ev)
+{
+	if (listShown && (layout != NULL) && (ev->hasEvent == false) && ((ticksGetMillis() - boxMs) >= BOX_MS))
+	{
+		ev->events = FUNCTION_EVENT;
+		ev->function = FUNC_REDRAW;
+		ev->hasEvent = true;
+	}
 }
 
 static void drawHint(int16_t y, const char *text)
@@ -748,7 +827,7 @@ static void redraw(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 	r.function = FUNC_REDRAW;
 	selecting = true;
 	menuDataGlobal.newOptionSelected = true;
-	pageHandler(&r);
+	showPage(&r, pageHandler, false);
 	selecting = false;
 }
 
@@ -873,7 +952,6 @@ static void digit(uiEvent_t *ev, int n, void (*pageHandler)(uiEvent_t *ev))
 void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 {
 	int tile = tileOf(menuDataGlobal.currentItemIndex);
-	bool list = listShown;
 	bool sk2 = (BUTTONCHECK_DOWN(ev, BUTTON_SK2) != 0);
 
 	if (ev->events & FUNCTION_EVENT)
@@ -887,7 +965,17 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 
 			listView = ((item != 0) && (firstItem(t) != MENU_TILE_END) && (isSingle(t) == false) && applies(item));
 		}
-		pageHandler(ev);
+		quiet = listShown; // it has been said already
+		listShown = false;
+		if (ev->function == FUNC_REDRAW)
+		{
+			showPage(ev, pageHandler, false);
+		}
+		else
+		{
+			pageHandler(ev);
+		}
+		quiet = false;
 		return;
 	}
 
@@ -908,17 +996,6 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 	}
 
 	listShown = false;
-	if (list && (KEYCHECK_SHORTUP(ev->keys, KEY_GREEN) || KEYCHECK_SHORTUP(ev->keys, KEY_RED)))
-	{
-		redraw(ev, pageHandler); // only closes the list
-		return;
-	}
-	if (list && (ev->keys.key != 0) && ((ev->keys.key == KEY_GREEN) || (ev->keys.key == KEY_RED)))
-	{
-		listShown = true; // pressed, wait for the release
-		return;
-	}
-
 	bool isDigit = ((ev->keys.key >= KEY_0) && (ev->keys.key <= KEY_9));
 	int keyTile = menuTilesFromKey(ev->keys.key);
 
@@ -984,21 +1061,11 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 		}
 	}
 
-	if (((ev->keys.key == KEY_LEFT) || (ev->keys.key == KEY_RIGHT)) && selectedHasValue && isItem(~(layout->typed | layout->noKnob | layout->actions), menuDataGlobal.currentItemIndex))
+	if ((ev->keys.key == KEY_LEFT) || (ev->keys.key == KEY_RIGHT))
 	{
-		int menuNum = menuSystemGetCurrentMenuNumber();
-
-		hold = true;
-		pageHandler(ev);
-		if ((menuSystemGetCurrentMenuNumber() == menuNum) && ((ev->keys.event & (KEY_MOD_UP | KEY_MOD_PRESS)) != 0))
-		{
-			valueList(pageHandler);
-		}
-		hold = false;
-		displayRender();
+		showPage(ev, pageHandler, ((ev->keys.event & (KEY_MOD_UP | KEY_MOD_PRESS)) != 0));
 		return;
 	}
-
 	pageHandler(ev);
 }
 

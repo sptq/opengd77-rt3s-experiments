@@ -694,6 +694,9 @@ void menuSystemCallCurrentMenuTick(uiEvent_t *ev)
 {
 	menuStatus_t status;
 
+#if defined(HAS_MENU_TILES)
+	menuTilesTick(ev);
+#endif
 	menuSystemPreProcessEvent(ev);
 	menuListHandleDigits(ev);
 
