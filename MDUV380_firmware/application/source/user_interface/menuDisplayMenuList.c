@@ -528,6 +528,13 @@ static void handleEvent(uiEvent_t *ev)
 	}
 	else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2)) && (quickkeySk2Held == false))
 	{
+#if defined(HAS_SSTV_MENU)
+		if (menuDataGlobal.currentMenuList[menuDataGlobal.currentItemIndex].menuNum == MENU_DECODERS)
+		{
+			saveQuickkeyAction(ev->keys.key, quickkeyActionForDecoder(menuDataGlobal.currentMenuList[menuDataGlobal.currentItemIndex].stringOffset));
+			return;
+		}
+#endif
 		if (menuDataGlobal.currentMenuList[menuDataGlobal.currentItemIndex].menuNum != -1)
 		{
 			saveQuickkeyMenuIndex(ev->keys.key, menuDataGlobal.currentMenuList[menuDataGlobal.currentItemIndex].menuNum, 0, 0);

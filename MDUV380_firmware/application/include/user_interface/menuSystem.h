@@ -481,6 +481,9 @@ typedef enum
 	QUICKKEY_ACTION_MENU_DECODERS,  // Fork: DTMF / CW / STQC decoders
 	QUICKKEY_ACTION_MENU_DMR_SMS,   // Fork: DMR SMS inbox
 	QUICKKEY_ACTION_MENU_DATA,      // Fork: Data menu (all decoders with icon, name and key)
+	QUICKKEY_ACTION_DECODER_DTMF,   // Fork: the Decoders screen, opened on this view
+	QUICKKEY_ACTION_DECODER_CW,
+	QUICKKEY_ACTION_DECODER_STQC,
 	QUICKKEY_ACTION_MAX
 } quickkeyAction_t;
 
@@ -539,6 +542,7 @@ extern const menuItemsList_t 	menuDataGroupLocation;
 extern const menuItemsList_t 	menuDataGroupEmergency;
 extern const menuItemsList_t 	menuDataGroupInfo;
 void menuDecodersSelectView(int stringOffset); // MENU_STRING_DECODER_*: the view the Decoders screen opens with
+quickkeyAction_t quickkeyActionForDecoder(int stringOffset); // MENU_STRING_DECODER_*, else QUICKKEY_ACTION_MENU_DECODERS
 #endif
 extern bool lockscreenIsRearming;
 

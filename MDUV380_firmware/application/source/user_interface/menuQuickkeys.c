@@ -87,6 +87,9 @@ static const uint16_t quickkeyChoices[] =
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_SKED),
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_DATA),
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_DECODERS),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_DECODER_DTMF),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_DECODER_CW),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_DECODER_STQC),
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_DMR_SMS),
 	QUICKKEY_MENUVALUE_CHECKED(MENU_SSTV, 0, 0),
 #endif
@@ -139,6 +142,12 @@ const char *quickkeyActionGetName(quickkeyAction_t action)
 			return "DMR SMS";
 		case QUICKKEY_ACTION_MENU_DATA:
 			return "Data menu";
+		case QUICKKEY_ACTION_DECODER_DTMF:
+			return "DTMF decoder";
+		case QUICKKEY_ACTION_DECODER_CW:
+			return "CW decoder";
+		case QUICKKEY_ACTION_DECODER_STQC:
+			return "STQC decoder";
 #endif
 		default:
 			break;
@@ -178,6 +187,27 @@ quickkeyAction_t quickkeyActionForMenu(int menuId)
 	}
 	return QUICKKEY_ACTION_NONE;
 }
+
+#if defined(HAS_SSTV_MENU)
+// Fork: the decoders share one screen, each view has its own action
+quickkeyAction_t quickkeyActionForDecoder(int stringOffset)
+{
+	switch (stringOffset)
+	{
+		case MENU_STRING_DECODER_DTMF: return QUICKKEY_ACTION_DECODER_DTMF;
+		case MENU_STRING_DECODER_CW:   return QUICKKEY_ACTION_DECODER_CW;
+		case MENU_STRING_DECODER_STQC: return QUICKKEY_ACTION_DECODER_STQC;
+		default:                       return QUICKKEY_ACTION_MENU_DECODERS; // the view used last
+	}
+}
+
+static bool openDecoder(int stringOffset)
+{
+	menuDecodersSelectView(stringOffset);
+	menuSystemPushNewMenu(MENU_DECODERS);
+	return true;
+}
+#endif
 
 // Runs a quickkey action from the Channel or VFO screen.
 // Returns false when the action is not applicable right now (caller beeps NACK).
@@ -272,6 +302,13 @@ bool quickkeyActionExecute(quickkeyAction_t action, bool isChannelMode)
 			// called from the Channel / VFO screen only (applicationMain.c), as the menu quickkeys
 			menuSystemPushNewMenu(quickkeyActionMenu(action));
 			return true;
+
+		case QUICKKEY_ACTION_DECODER_DTMF:
+			return openDecoder(MENU_STRING_DECODER_DTMF);
+		case QUICKKEY_ACTION_DECODER_CW:
+			return openDecoder(MENU_STRING_DECODER_CW);
+		case QUICKKEY_ACTION_DECODER_STQC:
+			return openDecoder(MENU_STRING_DECODER_STQC);
 #endif
 
 		default:

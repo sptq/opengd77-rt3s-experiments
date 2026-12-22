@@ -379,6 +379,14 @@ static void decExitCallback(void *data)
 	aprsRxSetMonitor(false);
 }
 
+// The name of each view (0: none), for the quickkey of the view that is shown
+static const int8_t decViewString[DEC_VIEW_MAX] =
+{
+	[DEC_VIEW_DTMF] = MENU_STRING_DECODER_DTMF,
+	[DEC_VIEW_CW]   = MENU_STRING_DECODER_CW,
+	[DEC_VIEW_STQC] = MENU_STRING_DECODER_STQC,
+};
+
 // Fork: the Data menu has one entry per decoder
 void menuDecodersSelectView(int stringOffset)
 {
@@ -442,7 +450,7 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 			}
 			else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && BUTTONCHECK_DOWN(ev, BUTTON_SK2))
 			{
-				saveQuickkeyMenuIndex(ev->keys.key, menuSystemGetCurrentMenuNumber(), 0, 0);
+				saveQuickkeyAction(ev->keys.key, quickkeyActionForDecoder(decViewString[decView]));
 			}
 			else if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH))
 			{
