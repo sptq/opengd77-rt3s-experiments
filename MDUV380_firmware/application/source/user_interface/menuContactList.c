@@ -175,6 +175,7 @@ menuStatus_t menuContactList(uiEvent_t *ev, bool isFirstRun)
 			}
 
 			contactListDisplayState = contactListOverrideState;
+			menuDataGlobal.numItems = 0; // a question or a message, not the list (loaded again after it)
 			contactListOverrideState = MENU_CONTACT_LIST_DISPLAY;
 
 		}
@@ -356,6 +357,8 @@ static void handleEvent(uiEvent_t *ev)
 			else if (KEYCHECK_SHORTUP(ev->keys, KEY_GREEN))
 			{
 				int currentMenu = menuSystemGetCurrentMenuNumber();
+
+				reloadContactList(contactListType); // Fork: selected by its number, UP / DOWN did not load it
 				int currentMode = trxGetMode();
 
 				if (currentMenu == MENU_CONTACT_QUICKLIST)
@@ -657,6 +660,7 @@ menuStatus_t menuContactListSubMenu(uiEvent_t *ev, bool isFirstRun)
 	if (isFirstRun)
 	{
 		menuDataGlobal.currentItemIndex = 0;
+		menuDataGlobal.numItems = ((contactListType == MENU_CONTACT_LIST_CONTACT_DIGITAL) ? NUM_CONTACT_LIST_QUICK_MENU_ITEMS : 1);
 		updateSubMenuScreen();
 		keyboardInit();
 		menuContactListSubMenuExitCode = (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
