@@ -466,7 +466,7 @@ static uint16_t hashOf(const char *p)
 #define BOX_ROWS           8
 #define LIST_MAX         320
 #define LIST_MAX_MS     150U
-#define LIST_STATE_SIZE  256
+#define LIST_STATE_SIZE  288  // nonVolatileSettings and the state of a page: Channel details has 258
 #define SLIDER_MIN         4  // fewer numbers are a list
 
 // "67.0Hz", "-3dB", "+ 1:00", "D023N"

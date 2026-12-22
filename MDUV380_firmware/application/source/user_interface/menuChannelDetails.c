@@ -723,6 +723,11 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 						{
 							snprintf(rightSideVar, SCREEN_LINE_BUFFER_SIZE, "%s", aprsConfigName);
 						}
+						else if (codeplugAPRSConfigGetCount() == 0) // nothing to choose: they are made with the CPS
+						{
+							snprintf(rightSideVar, SCREEN_LINE_BUFFER_SIZE, "no config");
+							rightSideConst = currentLanguage->none;
+						}
 						else
 						{
 							rightSideConst = currentLanguage->none;
@@ -944,6 +949,7 @@ static const menuTileState_t pageState[] MENU_TILE_CONST =
 	{ &RxCSSType, sizeof(RxCSSType) },
 	{ &TxCSSType, sizeof(TxCSSType) },
 	{ &hasAprsConfig, sizeof(hasAprsConfig) },
+	{ &aprsConfig, sizeof(aprsConfig) },
 	{ &aprsConfigName, sizeof(aprsConfigName) },
 	{ NULL, 0 }
 };
@@ -1077,6 +1083,14 @@ static bool tileValue(int tile, char *buf, size_t size)
 				snprintf(buf, size, "%s", (zoneSkip ? (allSkip ? currentLanguage->off : "All") : (allSkip ? "Zone" : currentLanguage->on)));
 			}
 			return true;
+
+		case 8:
+			if (hasAprsConfig == false)
+			{
+				snprintf(buf, size, "%s", currentLanguage->none);
+				return true;
+			}
+			return false;
 
 		case 9:
 			// can it transmit? (not the time-out, its "Off" would read as "TX off")
