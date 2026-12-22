@@ -17,8 +17,10 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 
   Labels of the soft keys are at the bottom edge of the screen, above the keys.
 - **Settings pages are tiles too**, with name and value: number key or arrows select, the knob changes the value.
-  A setting with two values switches at once with its key; others are only selected. Related settings share a tile that
-  opens a second page, in the same geometry. Entries that do not apply (FM / DMR) are not shown.
+  A setting with two values switches at once with its key; others are only selected. Related settings share a tile
+  (marked `+`): the knob sets the first of them on the tile itself, the same number again or `GREEN` (*OPEN*) shows the others
+  on a second page. After the knob `GREEN` is *OK* and saves. A tile only opens at once when the knob cannot set the value it
+  shows (Name, Freq, Location). The line at the bottom has the setting with its whole value. Entries that do not apply (FM / DMR) are not shown.
 - **Colours tell something, never decorate.** Settings pages: the number of a tile is green, its name light grey, the value
   bold white or in its colour. The selection is grey, the main menu and its groups keep green.
   Values: green = good, default; orange = warning; red = faulty. Rx is green, Tx is red. "On" is green and "Off" is red in all
@@ -39,7 +41,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - `menuTiles.c` / `.h`: geometry, soft keys, and the engine of the settings pages. The order of the entries is
   1 .. 9, 0, *, #. A page keeps its own code for each entry and has a table `pageTilesTable[]` (Channel details: `tilesFM[]`,
   `tilesDMR[]`). A new entry must get a place in the table; a `_Static_assert` on the number of entries reminds of it.
-- `rowNames[]` of a page: the short names on the second pages, by entry. `picks`: entries whose key does what `GREEN` does.
+- `rowNames[]` of a page: the short names on the second pages, by entry. `noKnob`: entries the knob does not set. `picks`: entries whose key does what `GREEN` does.
 - `tileNames[]` in `menuDisplayMenuList.c`: short names of menu entries, 6 characters. The full name is below the tiles.
 - `menuTiles.c`, the tables, and the pages Channel details, Contact details, Quickkeys and Themes are after the codec
   (`.upper_text`), where about 100 kB of flash are free. See the linker script: a file has to be in all four lists there.

@@ -106,8 +106,8 @@ static const char *tileGreenKey(int item)
 
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "Day",    "",    { DAY, MENU_TILE_END } },
-	{ "Night",  "",    { NIGHT, MENU_TILE_END } },
+	{ "Day",    { DAY, MENU_TILE_END } },
+	{ "Night",  { NIGHT, MENU_TILE_END } },
 };
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =

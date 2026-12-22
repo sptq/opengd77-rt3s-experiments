@@ -36,8 +36,7 @@
 typedef struct
 {
 	char    name[7];                    // on the tile, 6 characters
-	char    text[20];                   // info line, 19 characters. "": the first entry with its whole value
-	uint8_t items[MENU_TILE_ITEMS_MAX]; // entries in the order of the rows, MENU_TILE_END after the last one
+	uint8_t items[MENU_TILE_ITEMS_MAX]; // MENU_TILE_END after the last one. The first is set on the tile itself, the others behind it
 } menuTile_t;
 
 typedef struct
@@ -56,6 +55,7 @@ typedef struct
 	uint32_t          actions;          // bit n: entry n opens something, its number key does it
 	uint32_t          typed;            // bit n: the value of entry n is typed. Alone on its tile: GREEN opens a line, the keys type.
 	                                    // Else '#' starts it (done by the page)
+	uint32_t          noKnob;           // bit n: the knob does not change the value of entry n. First on a tile: its key opens the tile
 	uint32_t          picks;            // bit n: entry n is chosen, its number key does what GREEN does
 	bool            (*applies)(int item);                          // NULL: all. false: n/a now, no row in a list
 	bool            (*value)(int tile, char *buf, size_t size);    // NULL or false: the value of the first entry

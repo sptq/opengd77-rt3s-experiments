@@ -97,17 +97,17 @@ static bool tileItemApplies(int item)
 
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "Prompt", "",                    { OPTIONS_AUDIO_PROMPT_MODE, MENU_TILE_END } },
-	{ "Beep",   "",                    { OPTIONS_MENU_BEEP_VOLUME, MENU_TILE_END } },
-	{ "TOTbp",  "",                    { OPTIONS_MENU_TIMEOUT_BEEP, MENU_TILE_END } },
-	{ "DMRbp",  "",                    { OPTIONS_MENU_DMR_BEEP, MENU_TILE_END } },
-	{ "RXbp",   "",                    { OPTIONS_MENU_RX_BEEP, MENU_TILE_END } },
-	{ "Talker", "",                    { OPTIONS_MENU_RX_TALKER_BEGIN_BEEP, MENU_TILE_END } },
-	{ "MicDMR", "",                    { OPTIONS_MIC_GAIN_DMR, MENU_TILE_END } },
-	{ "MicFM",  "",                    { OPTIONS_MIC_GAIN_FM, MENU_TILE_END } },
-	{ "RX AGC", "",                    { OPTIONS_AUDIO_DMR_RX_AGC, MENU_TILE_END } },
-	{ "VOXtl",  "",                    { OPTIONS_VOX_TAIL, MENU_TILE_END } },
-	{ "VOX",    "",                    { OPTIONS_VOX_THRESHOLD, MENU_TILE_END } },
+	{ "Prompt", { OPTIONS_AUDIO_PROMPT_MODE, MENU_TILE_END } },
+	{ "Beep",   { OPTIONS_MENU_BEEP_VOLUME, MENU_TILE_END } },
+	{ "TOTbp",  { OPTIONS_MENU_TIMEOUT_BEEP, MENU_TILE_END } },
+	{ "DMRbp",  { OPTIONS_MENU_DMR_BEEP, MENU_TILE_END } },
+	{ "RXbp",   { OPTIONS_MENU_RX_BEEP, MENU_TILE_END } },
+	{ "Talker", { OPTIONS_MENU_RX_TALKER_BEGIN_BEEP, MENU_TILE_END } },
+	{ "MicDMR", { OPTIONS_MIC_GAIN_DMR, MENU_TILE_END } },
+	{ "MicFM",  { OPTIONS_MIC_GAIN_FM, MENU_TILE_END } },
+	{ "RX AGC", { OPTIONS_AUDIO_DMR_RX_AGC, MENU_TILE_END } },
+	{ "VOXtl",  { OPTIONS_VOX_TAIL, MENU_TILE_END } },
+	{ "VOX",    { OPTIONS_VOX_THRESHOLD, MENU_TILE_END } },
 };
 _Static_assert(NUM_SOUND_MENU_ITEMS == 11, "a new entry needs a place in pageTilesTable");
 

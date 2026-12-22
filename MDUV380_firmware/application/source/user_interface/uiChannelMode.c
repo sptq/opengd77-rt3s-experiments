@@ -2200,15 +2200,15 @@ static themeItem_t tileColour(int item, bool onTile)
 
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "Ch>VFO", "",    { CH_SCREEN_QUICK_MENU_COPY2VFO, MENU_TILE_END } },
-	{ "VFO>Ch", "",    { CH_SCREEN_QUICK_MENU_COPY_FROM_VFO, MENU_TILE_END } },
-	{ "FMflt",  "",    { CH_SCREEN_QUICK_MENU_FILTER_FM, MENU_TILE_END } },
-	{ "DMRflt", "",    { CH_SCREEN_QUICK_MENU_FILTER_DMR, MENU_TILE_END } },
-	{ "CCscan", "",    { CH_SCREEN_QUICK_MENU_DMR_CC_SCAN, MENU_TILE_END } },
-	{ "TSflt",  "",    { CH_SCREEN_QUICK_MENU_FILTER_DMR_TS, MENU_TILE_END } },
-	{ "Direct", "",    { CH_SCREEN_QUICK_MENU_TALKAROUND, MENU_TILE_END } },
-	{ "Roam",   "",    { CH_SCREEN_QUICK_MENU_ROAMING, MENU_TILE_END } },
-	{ "Mute",   "",    { CH_SCREEN_QUICK_MENU_AUDIO_MUTE, MENU_TILE_END } },
+	{ "Ch>VFO", { CH_SCREEN_QUICK_MENU_COPY2VFO, MENU_TILE_END } },
+	{ "VFO>Ch", { CH_SCREEN_QUICK_MENU_COPY_FROM_VFO, MENU_TILE_END } },
+	{ "FMflt",  { CH_SCREEN_QUICK_MENU_FILTER_FM, MENU_TILE_END } },
+	{ "DMRflt", { CH_SCREEN_QUICK_MENU_FILTER_DMR, MENU_TILE_END } },
+	{ "CCscan", { CH_SCREEN_QUICK_MENU_DMR_CC_SCAN, MENU_TILE_END } },
+	{ "TSflt",  { CH_SCREEN_QUICK_MENU_FILTER_DMR_TS, MENU_TILE_END } },
+	{ "Direct", { CH_SCREEN_QUICK_MENU_TALKAROUND, MENU_TILE_END } },
+	{ "Roam",   { CH_SCREEN_QUICK_MENU_ROAMING, MENU_TILE_END } },
+	{ "Mute",   { CH_SCREEN_QUICK_MENU_AUDIO_MUTE, MENU_TILE_END } },
 };
 _Static_assert(NUM_CH_SCREEN_QUICK_MENU_ITEMS == 9, "a new entry needs a place in pageTilesTable");
 

@@ -542,16 +542,16 @@ static bool quickkeysStore(void)
 // Each slot is on its own key
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "SK2 1",  "",    { 1, MENU_TILE_END } },
-	{ "SK2 2",  "",    { 2, MENU_TILE_END } },
-	{ "SK2 3",  "",    { 3, MENU_TILE_END } },
-	{ "SK2 4",  "",    { 4, MENU_TILE_END } },
-	{ "SK2 5",  "",    { 5, MENU_TILE_END } },
-	{ "SK2 6",  "",    { 6, MENU_TILE_END } },
-	{ "SK2 7",  "",    { 7, MENU_TILE_END } },
-	{ "SK2 8",  "",    { 8, MENU_TILE_END } },
-	{ "SK2 9",  "",    { 9, MENU_TILE_END } },
-	{ "SK2 0",  "",    { 0, MENU_TILE_END } },
+	{ "SK2 1",  { 1, MENU_TILE_END } },
+	{ "SK2 2",  { 2, MENU_TILE_END } },
+	{ "SK2 3",  { 3, MENU_TILE_END } },
+	{ "SK2 4",  { 4, MENU_TILE_END } },
+	{ "SK2 5",  { 5, MENU_TILE_END } },
+	{ "SK2 6",  { 6, MENU_TILE_END } },
+	{ "SK2 7",  { 7, MENU_TILE_END } },
+	{ "SK2 8",  { 8, MENU_TILE_END } },
+	{ "SK2 9",  { 9, MENU_TILE_END } },
+	{ "SK2 0",  { 0, MENU_TILE_END } },
 };
 _Static_assert(QUICKKEYS_NUM_SLOTS == 10, "one tile per slot");
 

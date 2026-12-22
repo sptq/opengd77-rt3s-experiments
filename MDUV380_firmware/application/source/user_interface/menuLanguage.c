@@ -213,8 +213,8 @@ static bool tileValue(int tile, char *buf, size_t size)
 
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "Fixed",  "",    { 0, MENU_TILE_END } },
-	{ "Loaded", "",    { 1, MENU_TILE_END } },
+	{ "Fixed",  { 0, MENU_TILE_END } },
+	{ "Loaded", { 1, MENU_TILE_END } },
 };
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =

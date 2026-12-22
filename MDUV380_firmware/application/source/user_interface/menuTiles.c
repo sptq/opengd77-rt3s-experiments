@@ -28,6 +28,8 @@
 static const menuTiles_t *layout = NULL; // NULL: the current menu has no tiles
 static bool listView;                    // the entries of the tile that holds currentItemIndex
 static bool selecting;
+static bool knobUsed;                    // on a tile with more settings: GREEN saves instead of opening it
+static int8_t pressedTile;               // its number key again: the other settings of the tile
 static bool ownTitle;
 static uint16_t valueHash;               // text of the selected entry: did a key change it?
 static char selectedText[SCREEN_LINE_BUFFER_SIZE + 4];
@@ -162,6 +164,26 @@ static bool isSingle(int tile)
 	return ((layout->tiles[tile].items[1] == MENU_TILE_END) && (isItem(layout->typed, layout->tiles[tile].items[0]) == false));
 }
 
+// The tile has more settings than the one on it
+static bool hasMore(int tile)
+{
+	uint8_t rows[MENU_TILE_ROWS_MAX];
+
+	return (getRows(tile, rows) > 1);
+}
+
+// Nothing to set on the tile itself: its key opens it at once
+static bool opensAtOnce(int tile)
+{
+	return ((isSingle(tile) == false) && ((layout->tiles[tile].items[1] == MENU_TILE_END) || isItem(layout->noKnob, firstItem(tile))));
+}
+
+// GREEN opens the tile
+static bool greenOpens(int tile)
+{
+	return ((listView == false) && (opensAtOnce(tile) || (hasMore(tile) && (knobUsed == false))));
+}
+
 // A line to type in, alone on the screen
 static bool isTypingLine(void)
 {
@@ -181,6 +203,12 @@ void menuTilesOpen(const menuTiles_t *newLayout)
 	layout = newLayout;
 	listView = false;
 	selecting = false;
+	knobUsed = false;
+	pressedTile = -1;
+	if (menuDataGlobal.currentItemIndex == 0)
+	{
+		menuDataGlobal.currentItemIndex = firstItem(0); // start on tile 1, entry 0 can be anywhere
+	}
 }
 
 void menuTilesSetLayout(const menuTiles_t *newLayout)
@@ -441,6 +469,11 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 		displayFillRect(x, y, TILE_W, TILE_H, false);
 	}
 
+	if ((listView == false) && hasMore(k))
+	{
+		drawText((x + TILE_W - 8), (y + 1), "+", FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
+	}
+
 	// number green, name light grey, value white or in its colour
 	int16_t nameX = (x + ((TILE_W - ((int16_t)strlen(name) * 6)) / 2));
 
@@ -483,7 +516,7 @@ void menuTilesFinish(void)
 	}
 
 	green = ((layout->greenKey != NULL) ? layout->greenKey(item) : NULL);
-	if (((listView == false) && (isSingle(tile) == false)) || isItem(layout->actions, item))
+	if (greenOpens(tile) || isItem(layout->actions, item))
 	{
 		green = "OPEN";
 	}
@@ -496,20 +529,18 @@ void menuTilesFinish(void)
 		return;
 	}
 
-	if ((listView == false) && (layout->tiles[tile].text[0] != 0))
-	{
-		menuTilesInfo(layout->tiles[tile].text);
-		return;
-	}
+	bool isLong = (strlen(selectedText) > 17); // the whole value: in small letters when it is too wide
+	ucFont_t font = (isLong ? FONT_SIZE_1 : FONT_SIZE_3);
+	int16_t y = (TILE_INFO_Y + (isLong ? 5 : 0));
 
-	menuTilesInfo(selectedText);
+	drawText(4, y, selectedText, font, THEME_ITEM_FG_MENU_NAME, false);
 	if (selectedValueStart > 0) // again, in its colour
 	{
 		const char *value = &selectedText[selectedValueStart];
 
-		drawText((4 + (selectedValueStart * 8)), TILE_INFO_Y, value, FONT_SIZE_3, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), false);
+		drawText((4 + (selectedValueStart * (isLong ? 6 : 8))), y, value, font, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), false);
 	}
-	if ((listView || isSingle(tile)) && selectedHasValue && (isItem(layout->actions, item) == false))
+	if (selectedHasValue && (isItem((layout->actions | layout->noKnob), item) == false) && (listView || (opensAtOnce(tile) == false)))
 	{
 		drawText((DISPLAY_SIZE_X - 14), (TILE_INFO_Y + 5), "<>", FONT_SIZE_1_BOLD, THEME_ITEM_FG_DECORATION, false); // the knob
 	}
@@ -567,6 +598,8 @@ static void openTile(uiEvent_t *ev, int tile, void (*pageHandler)(uiEvent_t *ev)
 {
 	uint8_t rows[MENU_TILE_ROWS_MAX];
 
+	knobUsed = false;
+	pressedTile = -1;
 	menuDataGlobal.currentItemIndex = firstItem(tile);
 	if (getRows(tile, rows) > 0)
 	{
@@ -583,6 +616,8 @@ static void step(uiEvent_t *ev, int n, void (*pageHandler)(uiEvent_t *ev))
 {
 	int tile = tileOf(menuDataGlobal.currentItemIndex);
 
+	knobUsed = false;
+	pressedTile = -1;
 	if (listView == false)
 	{
 		menuDataGlobal.currentItemIndex = firstItem(menuTilesStep(tile, layout->numTiles, n));
@@ -612,12 +647,22 @@ static void digit(uiEvent_t *ev, int n, void (*pageHandler)(uiEvent_t *ev))
 		{
 			return;
 		}
-		if (isSingle(n) == false)
+		if (opensAtOnce(n) || ((pressedTile == n) && hasMore(n)))
 		{
 			openTile(ev, n, pageHandler);
 			return;
 		}
+		if (pressedTile != n)
+		{
+			knobUsed = false;
+		}
+		pressedTile = (int8_t)n;
 		menuDataGlobal.currentItemIndex = firstItem(n);
+		if (isSingle(n) == false)
+		{
+			redraw(ev, pageHandler); // the knob sets it, also when it has two values
+			return;
+		}
 	}
 	else
 	{
@@ -731,14 +776,20 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 	}
 	else if (isSingle(tile) == false)
 	{
-		if (KEYCHECK_SHORTUP(ev->keys, KEY_GREEN) && (sk2 == false))
+		uint8_t rows[MENU_TILE_ROWS_MAX];
+
+		if (KEYCHECK_SHORTUP(ev->keys, KEY_GREEN) && (sk2 == false) && greenOpens(tile))
 		{
 			openTile(ev, tile, pageHandler);
 			return;
 		}
 		if ((ev->keys.key == KEY_LEFT) || (ev->keys.key == KEY_RIGHT))
 		{
-			return; // no value on this tile
+			if (opensAtOnce(tile) || (getRows(tile, rows) == 0))
+			{
+				return; // no value to set on this tile
+			}
+			knobUsed = true;
 		}
 	}
 

@@ -443,17 +443,17 @@ static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
 
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "Mode",   "",                    { OPTIONS_MENU_APRS_MODE, MENU_TILE_END } },
-	{ "Power",  "",                    { OPTIONS_MENU_APRS_POWER, MENU_TILE_END } },
-	{ "Pos.",   "",                    { OPTIONS_MENU_APRS_LOCATION, MENU_TILE_END } },
-	{ "Interv", "",                    { OPTIONS_MENU_APRS_INITIAL_INTERVAL, MENU_TILE_END } },
-	{ "Decay",  "",                    { OPTIONS_MENU_APRS_DECAY, MENU_TILE_END } },
-	{ "Compr.", "",                    { OPTIONS_MENU_APRS_COMPRESSED, MENU_TILE_END } },
-	{ "Speed",  "Smart: rate speed",   { OPTIONS_MENU_APRS_SLOW_RATE, OPTIONS_MENU_APRS_FAST_RATE, OPTIONS_MENU_APRS_LOW_SPEED, OPTIONS_MENU_APRS_HIGH_SPEED, MENU_TILE_END } },
-	{ "Turn",   "Smart: turn",         { OPTIONS_MENU_APRS_TURN_ANGLE, OPTIONS_MENU_APRS_TURN_SLOPE, OPTIONS_MENU_APRS_TURN_TIME, MENU_TILE_END } },
-	{ "Global", "",                    { OPTIONS_MENU_APRS_GLOBAL_CONFIG, MENU_TILE_END } },
-	{ "Reply",  "",                    { OPTIONS_MENU_APRS_REPLIES, MENU_TILE_END } },
-	{ "Text",   "",                    { OPTIONS_MENU_APRS_COMMENT, MENU_TILE_END } },
+	{ "Mode",   { OPTIONS_MENU_APRS_MODE, MENU_TILE_END } },
+	{ "Power",  { OPTIONS_MENU_APRS_POWER, MENU_TILE_END } },
+	{ "Pos.",   { OPTIONS_MENU_APRS_LOCATION, MENU_TILE_END } },
+	{ "Interv", { OPTIONS_MENU_APRS_INITIAL_INTERVAL, MENU_TILE_END } },
+	{ "Decay",  { OPTIONS_MENU_APRS_DECAY, MENU_TILE_END } },
+	{ "Compr.", { OPTIONS_MENU_APRS_COMPRESSED, MENU_TILE_END } },
+	{ "Speed",  { OPTIONS_MENU_APRS_SLOW_RATE, OPTIONS_MENU_APRS_FAST_RATE, OPTIONS_MENU_APRS_LOW_SPEED, OPTIONS_MENU_APRS_HIGH_SPEED, MENU_TILE_END } },
+	{ "Turn",   { OPTIONS_MENU_APRS_TURN_ANGLE, OPTIONS_MENU_APRS_TURN_SLOPE, OPTIONS_MENU_APRS_TURN_TIME, MENU_TILE_END } },
+	{ "Global", { OPTIONS_MENU_APRS_GLOBAL_CONFIG, MENU_TILE_END } },
+	{ "Reply",  { OPTIONS_MENU_APRS_REPLIES, MENU_TILE_END } },
+	{ "Text",   { OPTIONS_MENU_APRS_COMMENT, MENU_TILE_END } },
 };
 _Static_assert(NUM_APRS_MENU_ITEMS == 16, "a new entry needs a place in pageTilesTable");
 

@@ -935,34 +935,34 @@ static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
 
 static const menuTile_t tilesFM[] MENU_TILE_CONST =
 {
-	{ "Name",   "",                    { CH_DETAILS_NAME, MENU_TILE_END } },
-	{ "Freq",   "",                    { CH_DETAILS_RXFREQ, CH_DETAILS_TXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } },
-	{ "Mode",   "",                    { CH_DETAILS_MODE, MENU_TILE_END } },
-	{ "Tones",  "Rx / Tx tone",        { CH_DETAILS_RXCSS, CH_DETAILS_TXCSS, MENU_TILE_END } },
-	{ "SQL",    "",                    { CH_DETAILS_SQUELCH, MENU_TILE_END } },
-	{ "BW",     "",                    { CH_DETAILS_BANDWIDTH, MENU_TILE_END } },
-	{ "Power",  "",                    { CH_DETAILS_POWER, MENU_TILE_END } },
-	{ "Scan",   "Zone / all skip",     { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } },
-	{ "APRS",   "",                    { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } },
-	{ "TX",     "TOT Rx-only VOX",     { CH_DETAILS_TOT, CH_DETAILS_RXONLY, CH_DETAILS_VOX, MENU_TILE_END } },
-	{ "Locat.", "Channel location",    { CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } },
-	{ "More",   "Beep / eco",          { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, MENU_TILE_END } },
+	{ "Name",   { CH_DETAILS_NAME, MENU_TILE_END } },
+	{ "Freq",   { CH_DETAILS_RXFREQ, CH_DETAILS_TXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } },
+	{ "Mode",   { CH_DETAILS_MODE, MENU_TILE_END } },
+	{ "Tones",  { CH_DETAILS_TXCSS, CH_DETAILS_RXCSS, MENU_TILE_END } },
+	{ "SQL",    { CH_DETAILS_SQUELCH, MENU_TILE_END } },
+	{ "BW",     { CH_DETAILS_BANDWIDTH, MENU_TILE_END } },
+	{ "Power",  { CH_DETAILS_POWER, MENU_TILE_END } },
+	{ "Scan",   { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } },
+	{ "APRS",   { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } },
+	{ "TX",     { CH_DETAILS_RXONLY, CH_DETAILS_TOT, CH_DETAILS_VOX, MENU_TILE_END } },
+	{ "Locat.", { CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } },
+	{ "More",   { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, MENU_TILE_END } },
 };
 
 static const menuTile_t tilesDMR[] MENU_TILE_CONST =
 {
-	{ "Name",   "",                    { CH_DETAILS_NAME, MENU_TILE_END } },
-	{ "Freq",   "",                    { CH_DETAILS_RXFREQ, CH_DETAILS_TXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } },
-	{ "Mode",   "",                    { CH_DETAILS_MODE, MENU_TILE_END } },
-	{ "Call",   "CC TS TG contact",    { CH_DETAILS_DMR_CC, CH_DETAILS_DMR_TS, CH_DETAILS_RXGROUP, CH_DETAILS_CONTACT, MENU_TILE_END } },
-	{ "ID",     "DMR ID / direct",     { CH_DETAILS_DMRID, CH_DETAILS_DMR_FORCE_DMO, MENU_TILE_END } },
-	{ "TA",     "Talker alias",        { CH_DETAILS_TA_TX_TS1, CH_DETAILS_TA_TX_TS2, MENU_TILE_END } },
-	{ "Power",  "",                    { CH_DETAILS_POWER, MENU_TILE_END } },
-	{ "Scan",   "Zone / all skip",     { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } },
-	{ "APRS",   "",                    { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } },
-	{ "TX",     "TOT Rx-only VOX",     { CH_DETAILS_TOT, CH_DETAILS_RXONLY, CH_DETAILS_VOX, MENU_TILE_END } },
-	{ "Locat.", "Channel location",    { CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } },
-	{ "More",   "Beep / eco",          { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, MENU_TILE_END } },
+	{ "Name",   { CH_DETAILS_NAME, MENU_TILE_END } },
+	{ "Freq",   { CH_DETAILS_RXFREQ, CH_DETAILS_TXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } },
+	{ "Mode",   { CH_DETAILS_MODE, MENU_TILE_END } },
+	{ "Call",   { CH_DETAILS_DMR_CC, CH_DETAILS_DMR_TS, CH_DETAILS_RXGROUP, CH_DETAILS_CONTACT, MENU_TILE_END } },
+	{ "ID",     { CH_DETAILS_DMRID, CH_DETAILS_DMR_FORCE_DMO, MENU_TILE_END } },
+	{ "TA",     { CH_DETAILS_TA_TX_TS1, CH_DETAILS_TA_TX_TS2, MENU_TILE_END } },
+	{ "Power",  { CH_DETAILS_POWER, MENU_TILE_END } },
+	{ "Scan",   { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } },
+	{ "APRS",   { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } },
+	{ "TX",     { CH_DETAILS_RXONLY, CH_DETAILS_TOT, CH_DETAILS_VOX, MENU_TILE_END } },
+	{ "Locat.", { CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } },
+	{ "More",   { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, MENU_TILE_END } },
 };
 _Static_assert(NUM_CH_DETAILS_ITEMS == 29, "a new entry needs a place in tilesFM / tilesDMR");
 
@@ -1085,18 +1085,20 @@ static themeItem_t tileColour(int item, bool onTile)
 			return TILE_RX;
 		case CH_DETAILS_TXFREQ:
 			return TILE_TX;
-		case CH_DETAILS_RXCSS: // its tile shows the Tx tone, if there is one
-			if (onTile && (TxCSSType != CSS_TYPE_NONE))
+		case CH_DETAILS_TXCSS: // without a Tx tone, its tile shows the Rx tone
+			if (TxCSSType != CSS_TYPE_NONE)
 			{
 				return TILE_TX;
 			}
+			if (onTile == false)
+			{
+				return TILE_NEUTRAL;
+			}
+			// fall through
+		case CH_DETAILS_RXCSS:
 			return ((RxCSSType != CSS_TYPE_NONE) ? TILE_RX : TILE_NEUTRAL);
-		case CH_DETAILS_TXCSS:
-			return ((TxCSSType != CSS_TYPE_NONE) ? TILE_TX : TILE_NEUTRAL);
-		case CH_DETAILS_TOT:
-			return ((onTile && (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) || tileVoxIsOn())) ? TILE_WARNING : TILE_NEUTRAL);
 		case CH_DETAILS_RXONLY: // no transmission
-			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) ? TILE_WARNING : TILE_GOOD);
+			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) || (onTile && tileVoxIsOn())) ? TILE_WARNING : TILE_GOOD);
 		case CH_DETAILS_VOX: // transmits by itself
 			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_VOX) ? TILE_WARNING : TILE_NEUTRAL);
 		case CH_DETAILS_ZONE_SKIP:
@@ -1123,6 +1125,7 @@ static const char *tileHint(int item)
 	.rowNames = rowNames, \
 	.toggles = CHANNEL_TOGGLES, \
 	.typed = CHANNEL_TYPED, \
+	.noKnob = CHANNEL_NO_KNOB, \
 	.applies = tileItemApplies, \
 	.value = tileValue, \
 	.colour = tileColour, \
@@ -1132,6 +1135,9 @@ static const char *tileHint(int item)
 			MENU_TILE_BIT(CH_DETAILS_RXONLY) | MENU_TILE_BIT(CH_DETAILS_ZONE_SKIP) | MENU_TILE_BIT(CH_DETAILS_ALL_SKIP) | \
 			MENU_TILE_BIT(CH_DETAILS_VOX) | MENU_TILE_BIT(CH_DETAILS_NO_BEEP) | MENU_TILE_BIT(CH_DETAILS_NO_ECO) | \
 			MENU_TILE_BIT(CH_DETAILS_DMR_FORCE_DMO))
+// Rx: the knob sets the repeater shift, that is the Tx frequency. The location is typed
+#define CHANNEL_NO_KNOB (MENU_TILE_BIT(CH_DETAILS_RXFREQ) | MENU_TILE_BIT(CH_DETAILS_USE_LOCATION) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LAT) | \
+			MENU_TILE_BIT(CH_DETAILS_LOCATION_LON))
 #define CHANNEL_TYPED   (MENU_TILE_BIT(CH_DETAILS_NAME) | MENU_TILE_BIT(CH_DETAILS_RXFREQ) | MENU_TILE_BIT(CH_DETAILS_TXFREQ) | \
 			MENU_TILE_BIT(CH_DETAILS_DMRID) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LAT) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LON))
 

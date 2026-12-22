@@ -3233,18 +3233,18 @@ static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
 
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "VFO",    "",                    { VFO_SCREEN_QUICK_MENU_VFO_A_B, MENU_TILE_END } },
-	{ "Swap",   "",                    { VFO_SCREEN_QUICK_MENU_TX_SWAP_RX, MENU_TILE_END } },
-	{ "Rx>Tx",  "",                    { VFO_SCREEN_QUICK_MENU_BOTH_TO_RX, MENU_TILE_END } },
-	{ "Tx>Rx",  "",                    { VFO_SCREEN_QUICK_MENU_BOTH_TO_TX, MENU_TILE_END } },
-	{ "NewCh",  "",                    { VFO_SCREEN_QUICK_MENU_VFO_TO_NEW, MENU_TILE_END } },
-	{ "Dual",   "",                    { VFO_SCREEN_QUICK_MENU_DUAL_SCAN, MENU_TILE_END } },
-	{ "ToneSc", "",                    { VFO_SCREEN_QUICK_MENU_TONE_SCAN, MENU_TILE_END } },
-	{ "FMflt",  "",                    { VFO_SCREEN_QUICK_MENU_FILTER_FM, MENU_TILE_END } },
-	{ "DMRflt", "",                    { VFO_SCREEN_QUICK_MENU_FILTER_DMR, MENU_TILE_END } },
-	{ "Bind",   "",                    { VFO_SCREEN_QUICK_MENU_FREQ_BIND_MODE, MENU_TILE_END } },
-	{ "CC/TS",  "DMR CC / TS filter",  { VFO_SCREEN_QUICK_MENU_DMR_CC_SCAN, VFO_SCREEN_QUICK_MENU_FILTER_DMR_TS, MENU_TILE_END } },
-	{ "Mute",   "",                    { VFO_SCREEN_QUICK_MENU_AUDIO_MUTE, MENU_TILE_END } },
+	{ "VFO",    { VFO_SCREEN_QUICK_MENU_VFO_A_B, MENU_TILE_END } },
+	{ "Swap",   { VFO_SCREEN_QUICK_MENU_TX_SWAP_RX, MENU_TILE_END } },
+	{ "Rx>Tx",  { VFO_SCREEN_QUICK_MENU_BOTH_TO_RX, MENU_TILE_END } },
+	{ "Tx>Rx",  { VFO_SCREEN_QUICK_MENU_BOTH_TO_TX, MENU_TILE_END } },
+	{ "NewCh",  { VFO_SCREEN_QUICK_MENU_VFO_TO_NEW, MENU_TILE_END } },
+	{ "Dual",   { VFO_SCREEN_QUICK_MENU_DUAL_SCAN, MENU_TILE_END } },
+	{ "ToneSc", { VFO_SCREEN_QUICK_MENU_TONE_SCAN, MENU_TILE_END } },
+	{ "FMflt",  { VFO_SCREEN_QUICK_MENU_FILTER_FM, MENU_TILE_END } },
+	{ "DMRflt", { VFO_SCREEN_QUICK_MENU_FILTER_DMR, MENU_TILE_END } },
+	{ "Bind",   { VFO_SCREEN_QUICK_MENU_FREQ_BIND_MODE, MENU_TILE_END } },
+	{ "CC/TS",  { VFO_SCREEN_QUICK_MENU_DMR_CC_SCAN, VFO_SCREEN_QUICK_MENU_FILTER_DMR_TS, MENU_TILE_END } },
+	{ "Mute",   { VFO_SCREEN_QUICK_MENU_AUDIO_MUTE, MENU_TILE_END } },
 };
 _Static_assert(NUM_VFO_SCREEN_QUICK_MENU_ITEMS == 13, "a new entry needs a place in pageTilesTable");
 

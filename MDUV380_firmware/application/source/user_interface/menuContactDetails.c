@@ -78,10 +78,10 @@ static const char *tileHint(int item)
 
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "Name",   "",    { CONTACT_DETAILS_NAME, MENU_TILE_END } },
-	{ "Number", "",    { CONTACT_DETAILS_TG, MENU_TILE_END } },
-	{ "Type",   "",    { CONTACT_DETAILS_CALLTYPE, MENU_TILE_END } },
-	{ "TS",     "",    { CONTACT_DETAILS_TS, MENU_TILE_END } },
+	{ "Name",   { CONTACT_DETAILS_NAME, MENU_TILE_END } },
+	{ "Number", { CONTACT_DETAILS_TG, MENU_TILE_END } },
+	{ "Type",   { CONTACT_DETAILS_CALLTYPE, MENU_TILE_END } },
+	{ "TS",     { CONTACT_DETAILS_TS, MENU_TILE_END } },
 };
 _Static_assert(NUM_CONTACT_DETAILS_ITEMS == 4, "a new entry needs a place in pageTilesTable");
 

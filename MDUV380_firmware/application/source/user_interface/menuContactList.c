@@ -484,9 +484,9 @@ enum CONTACT_LIST_QUICK_MENU_ITEMS
 // Fork: the tiles of this page, see menuTiles.h
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
-	{ "TX",     "",    { CONTACT_LIST_QUICK_MENU_SELECT, MENU_TILE_END } },
-	{ "Edit",   "",    { CONTACT_LIST_QUICK_MENU_EDIT, MENU_TILE_END } },
-	{ "Delete", "",    { CONTACT_LIST_QUICK_MENU_DELETE, MENU_TILE_END } },
+	{ "TX",     { CONTACT_LIST_QUICK_MENU_SELECT, MENU_TILE_END } },
+	{ "Edit",   { CONTACT_LIST_QUICK_MENU_EDIT, MENU_TILE_END } },
+	{ "Delete", { CONTACT_LIST_QUICK_MENU_DELETE, MENU_TILE_END } },
 };
 _Static_assert(NUM_CONTACT_LIST_QUICK_MENU_ITEMS == 3, "a new entry needs a place in pageTilesTable");
 
