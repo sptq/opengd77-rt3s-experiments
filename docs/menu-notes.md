@@ -26,7 +26,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   shows (Name, Location). The line at the bottom has the setting with its whole value. Entries that do not apply (FM / DMR) are not shown.
 - **Colours tell something, never decorate.** Settings pages: the number of a tile is green, its name light grey, the value
   bold white or in its colour. The selection is grey, the main menu and its groups keep green.
-  Values: green = good, default; orange = warning; red = faulty. Rx is green, Tx is red. "On" is green and "Off" is red,
+  Values: green = good, default; orange = warning; red = faulty. Numbers, frequencies and tones have no colour. "On" is green and "Off" is red,
   always (orange for a risky "On" was refused).
   Other settings get a colour only when their state matters; plain values are white, n/a is grey.
 - **All submenus use this grid**, also the pages behind a tile and the quick menus (asked for twice). Rows are only for lists
@@ -46,7 +46,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 
 ## How it is built
 
-- `tileColour()` of a page: the colour of each value (`TILE_GOOD`, `TILE_WARNING`, `TILE_FAULT`, `TILE_RX`, `TILE_TX`).
+- `tileColour()` of a page: the colour of each value (`TILE_GOOD`, `TILE_WARNING`, `TILE_FAULT`).
 - `mainMenuItems[]` and `group...Items[]` in `menuSystem.c`: the entries of each menu.
 - `menuTiles.c` / `.h`: geometry, soft keys, and the engine of the settings pages. The order of the entries is
   1 .. 9, 0, *, #. A page keeps its own code for each entry and has a table `pageTilesTable[]` (Channel details: `tilesFM[]`,

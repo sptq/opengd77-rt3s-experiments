@@ -1110,22 +1110,6 @@ static themeItem_t tileColour(int item, bool onTile)
 {
 	switch (item)
 	{
-		case CH_DETAILS_RXFREQ:
-			return TILE_RX;
-		case CH_DETAILS_TXFREQ:
-			return TILE_TX;
-		case CH_DETAILS_TXCSS: // without a Tx tone, its tile shows the Rx tone
-			if (TxCSSType != CSS_TYPE_NONE)
-			{
-				return TILE_TX;
-			}
-			if (onTile == false)
-			{
-				return TILE_NEUTRAL;
-			}
-			// fall through
-		case CH_DETAILS_RXCSS:
-			return ((RxCSSType != CSS_TYPE_NONE) ? TILE_RX : TILE_NEUTRAL);
 		case CH_DETAILS_RXONLY: // no transmission
 			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) || (onTile && tileVoxIsOn())) ? TILE_WARNING : TILE_GOOD);
 		case CH_DETAILS_ZONE_SKIP:
