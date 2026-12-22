@@ -1,7 +1,7 @@
 # Menu guide
 
 How to use the menu of the RT3S, in the order of the main menu. For the radio's features in depth see the
-[README](../README.md#fork-features-rt3s--mduv380); for the people who change the code, [menu-notes.md](menu-notes.md).
+[README](../README.md#fork-features-rt3s--mduv380), for one page to print the [quick reference](menu-quickref.md), and for the people who change the code, [menu-notes.md](menu-notes.md).
 
 Everything here is for the EMCOM screen style, the default. The *Classic* style shows the same entries as lists.
 New entries and functions are marked 🆕.
@@ -47,7 +47,7 @@ Open the menu with `GREEN` on the main screen.
 |---|---|---|
 | `1` … `9`, `0`, `*`, `#` | opens the tile | selects the tile. A setting with only two values switches at once |
 | the same key again | | opens the second page of a tile with a `+` |
-| `▲` `▼` | next / previous tile | next / previous tile |
+| `▲` `▼` | previous / next tile | previous / next tile |
 | knob | | changes the value |
 | `GREEN` | opens the tile | *OPEN*: second page. *OK*: **saves** and goes to the main screen |
 | `RED` | back | back **without saving** (from a second page: back to the first) |

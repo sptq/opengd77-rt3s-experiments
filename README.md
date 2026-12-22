@@ -74,7 +74,7 @@ layout, fonts and icons (`docs/screens/`, example data).
    python3 MDUV380_firmware/tools/opengd77_stm32_firmware_loader.py \
        -m MD-UV380 -f OpenGD77_MDUV380_RT3S.bin -L Polish.gla
    ```
-4. Read the [menu guide](docs/menu-guide.md), the [fork features](#fork-features-rt3s--mduv380) below, or the Polish
+4. Read the [quick reference](docs/menu-quickref.md), the [menu guide](docs/menu-guide.md), the [fork features](#fork-features-rt3s--mduv380) below, or the Polish
    [how-to](PLANS/rt3s_instrukcja_pl.md).
 
 **Experimental firmware — flash at your own risk.** Testers welcome: open an
