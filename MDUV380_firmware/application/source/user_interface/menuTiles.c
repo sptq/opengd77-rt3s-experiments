@@ -23,7 +23,7 @@
 #if defined(HAS_MENU_TILES)
 
 #define TILE_CHARS        6
-#define ROWS_ABOVE       (-MENU_START_ITERATION_VALUE)  // rows of a list above the middle: it starts under the title
+#define HINT_Y            88  // under the second row of tiles
 
 static const menuTiles_t *layout = NULL; // NULL: the current menu has no tiles
 static bool listView;                    // the entries of the tile that holds currentItemIndex
@@ -162,6 +162,12 @@ static bool isSingle(int tile)
 	return ((layout->tiles[tile].items[1] == MENU_TILE_END) && (isItem(layout->typed, layout->tiles[tile].items[0]) == false));
 }
 
+// A line to type in, alone on the screen
+static bool isTypingLine(void)
+{
+	return (listView && (layout->tiles[tileOf(menuDataGlobal.currentItemIndex)].items[1] == MENU_TILE_END));
+}
+
 // A quickkey is being set or carried out: the page shows the selected entry alone
 static bool isQuickkeyView(void)
 {
@@ -170,6 +176,8 @@ static bool isQuickkeyView(void)
 
 void menuTilesOpen(const menuTiles_t *newLayout)
 {
+	menuDataGlobal.menuOptionsSetQuickkey = 0;
+	menuDataGlobal.menuOptionsTimeout = 0;
 	layout = newLayout;
 	listView = false;
 	selecting = false;
@@ -241,7 +249,7 @@ int menuTilesItem(int loopOffset)
 
 	uint8_t rows[MENU_TILE_ROWS_MAX];
 	int n = getRows(tileOf(menuDataGlobal.currentItemIndex), rows);
-	int r = (loopOffset + ((n > 1) ? ROWS_ABOVE : 0)); // a single row in the middle (its cursor is there)
+	int r = (isTypingLine() ? loopOffset : (loopOffset - MENU_START_ITERATION_VALUE)); // the line: in the middle, its cursor is there
 
 	if (r < 0)
 	{
@@ -321,7 +329,7 @@ static bool isWord(const char *value, const char *word)
 	return ((strcmp(value, word) == 0) || ((strlen(value) == TILE_CHARS) && (strncmp(value, word, TILE_CHARS) == 0)));
 }
 
-themeItem_t menuTilesOnOffColour(const char *value, themeItem_t other)
+static themeItem_t onOffColour(const char *value, themeItem_t other)
 {
 	if (selectionIsInverse()) // mono, contrast: no colours
 	{
@@ -342,43 +350,28 @@ static themeItem_t valueColour(int item, bool onTile, const char *value, themeIt
 	{
 		return neutral;
 	}
-	return ((colour == TILE_WARNING) ? colour : menuTilesOnOffColour(value, ((colour != TILE_NEUTRAL) ? colour : neutral)));
+	return ((colour == TILE_WARNING) ? colour : onOffColour(value, ((colour != TILE_NEUTRAL) ? colour : neutral)));
 }
 
-// Row of a list: number, name on the left, value on the right
-static void drawRow(int loopOffset, int item, const char *entryText, int32_t optStart)
+static void drawTypingLine(int loopOffset, const char *text)
 {
-	uint8_t rows[MENU_TILE_ROWS_MAX];
 	int16_t y = (DISPLAY_Y_POS_MENU_ENTRY_HIGHLIGHT + (loopOffset * MENU_ENTRY_HEIGHT));
-	bool selected = (item == menuDataGlobal.currentItemIndex);
 
-	drawBackground(0, y, DISPLAY_SIZE_X, MENU_ENTRY_HEIGHT, selected);
-
-	if (getRows(tileOf(item), rows) <= 1)
-	{
-		drawText(DISPLAY_X_POS_MENU_TEXT_OFFSET, y, entryText, FONT_SIZE_3, THEME_ITEM_FG_MENU_ITEM, selected); // typed: menuUpdateCursor() counts from here
-	}
-	else
-	{
-		char num[2] = { menuTilesKey(loopOffset + ROWS_ABOVE), 0 };
-		char label[SCREEN_LINE_BUFFER_SIZE];
-
-		drawText(5, (y + 4), num, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
-		snprintf(label, sizeof(label), "%s", entryText);
-		if ((optStart > 0) && (optStart < SCREEN_LINE_BUFFER_SIZE))
-		{
-			const char *value = (entryText + optStart);
-
-			label[optStart - 1] = 0; // without the ':'
-			while (*value == ' ')
-			{
-				value++;
-			}
-			drawText((DISPLAY_SIZE_X - 4 - ((int16_t)strlen(value) * 8)), y, value, FONT_SIZE_3, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), selected);
-		}
-		drawText(14, y, label, FONT_SIZE_3, THEME_ITEM_FG_MENU_ITEM, selected);
-	}
+	drawBackground(0, y, DISPLAY_SIZE_X, MENU_ENTRY_HEIGHT, true);
+	drawText(DISPLAY_X_POS_MENU_TEXT_OFFSET, y, text, FONT_SIZE_3, THEME_ITEM_FG_MENU_ITEM, true); // menuUpdateCursor() counts from here
 	displayThemeResetToDefault();
+}
+
+static const char *rowName(int item, const char *other)
+{
+	for (const menuTileRowName_t *r = layout->rowNames; (r != NULL) && (r->name[0] != 0); r++)
+	{
+		if (r->item == item)
+		{
+			return r->name;
+		}
+	}
+	return other;
 }
 
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart)
@@ -404,12 +397,15 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 
 	if (listView)
 	{
-		drawRow(loopOffset, item, entryText, optStart);
-		return true;
+		if (isTypingLine())
+		{
+			drawTypingLine(loopOffset, entryText);
+			return true;
+		}
 	}
 
 	int k = (loopOffset - MENU_START_ITERATION_VALUE);
-	const menuTile_t *tile = &layout->tiles[k];
+	const char *name = (listView ? rowName(item, "") : layout->tiles[k].name);
 	int16_t x, y;
 	bool selected = (item == menuDataGlobal.currentItemIndex);
 	char num[2] = { menuTilesKey(k), 0 };
@@ -417,7 +413,7 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 	menuTilesPosition(k, &x, &y);
 
 	value[0] = 0;
-	if ((layout->value == NULL) || (layout->value(k, value, sizeof(value)) == false))
+	if (listView || (layout->value == NULL) || (layout->value(k, value, sizeof(value)) == false))
 	{
 		const char *p = (entryText + ((optStart > 0) ? optStart : 0));
 
@@ -440,10 +436,16 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 		displayFillRect(x, y, TILE_W, TILE_H, false);
 	}
 	drawText((x + 2), (y + 1), num, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
-	drawText((x + ((TILE_W - ((int16_t)strlen(tile->name) * 6)) / 2)), (y + 9), tile->name, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
-	drawText((x + ((TILE_W - ((int16_t)strlen(value) * 6)) / 2)), (y + 18), value, FONT_SIZE_1_BOLD, valueColour(item, true, value, THEME_ITEM_FG_MENU_ITEM), selected);
+	drawText((x + ((TILE_W - ((int16_t)strlen(name) * 6)) / 2)), (y + 9), name, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
+	drawText((x + ((TILE_W - ((int16_t)strlen(value) * 6)) / 2)), (y + 18), value, FONT_SIZE_1_BOLD, valueColour(item, (listView == false), value, THEME_ITEM_FG_MENU_ITEM), selected);
 	displayThemeResetToDefault();
 	return true;
+}
+
+static void drawHint(int16_t y, const char *text)
+{
+	drawText(4, y, text, FONT_SIZE_1, THEME_ITEM_FG_DECORATION, false);
+	displayThemeResetToDefault();
 }
 
 void menuTilesFinish(void)
@@ -463,41 +465,45 @@ void menuTilesFinish(void)
 	{
 		green = "OPEN";
 	}
-	menuTilesSoftKeys(((green != NULL) ? green : "OK"), ((listView == false) || (layout->tiles[tile].items[1] != MENU_TILE_END)), "BACK");
+	menuTilesSoftKeys(((green != NULL) ? green : "OK"), (isTypingLine() == false), "BACK");
 
-	if (listView == false)
+	hint = ((layout->hint != NULL) ? layout->hint(item) : NULL);
+	if (isTypingLine())
 	{
-		if (layout->tiles[tile].text[0] != 0)
-		{
-			menuTilesInfo(layout->tiles[tile].text);
-		}
-		else
-		{
-			menuTilesInfo(selectedText);
-			if (selectedValueStart > 0) // again, in its colour
-			{
-				const char *value = &selectedText[selectedValueStart];
-
-				drawText((4 + (selectedValueStart * 8)), TILE_INFO_Y, value, FONT_SIZE_3, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), false);
-			}
-		}
-		if (isSingle(tile) && selectedHasValue && (isItem(layout->actions, item) == false))
-		{
-			displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-			displayPrintCore((DISPLAY_SIZE_X - 14), (TILE_INFO_Y + 5), "<>", FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false); // the knob
-			displayThemeResetToDefault();
-		}
+		drawHint((TILE_SOFTKEYS_Y - 11), ((hint != NULL) ? hint : "Keys: type"));
 		return;
 	}
 
-	hint = ((layout->hint != NULL) ? layout->hint(item) : NULL);
-	if (hint == NULL)
+	if ((listView == false) && (layout->tiles[tile].text[0] != 0))
 	{
-		hint = (isItem(layout->typed, item) ? "#: type the value" : (isItem(layout->actions, item) ? "" : "Knob: change the value"));
+		menuTilesInfo(layout->tiles[tile].text);
+		return;
 	}
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-	displayPrintCore(4, (TILE_SOFTKEYS_Y - 11), hint, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+
+	menuTilesInfo(selectedText);
+	if (selectedValueStart > 0) // again, in its colour
+	{
+		const char *value = &selectedText[selectedValueStart];
+
+		drawText((4 + (selectedValueStart * 8)), TILE_INFO_Y, value, FONT_SIZE_3, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), false);
+	}
+	if ((listView || isSingle(tile)) && selectedHasValue && (isItem(layout->actions, item) == false))
+	{
+		drawText((DISPLAY_SIZE_X - 14), (TILE_INFO_Y + 5), "<>", FONT_SIZE_1_BOLD, THEME_ITEM_FG_DECORATION, false); // the knob
+	}
 	displayThemeResetToDefault();
+
+	if (listView)
+	{
+		if ((hint == NULL) && isItem(layout->typed, item))
+		{
+			hint = "#: type the value";
+		}
+		if (hint != NULL)
+		{
+			drawHint(HINT_Y, hint);
+		}
+	}
 }
 
 static void redraw(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
@@ -568,7 +574,7 @@ static void step(uiEvent_t *ev, int n, void (*pageHandler)(uiEvent_t *ev))
 		{
 			if (rows[i] == menuDataGlobal.currentItemIndex)
 			{
-				menuDataGlobal.currentItemIndex = rows[(i + count + n) % count];
+				menuDataGlobal.currentItemIndex = rows[menuTilesStep(i, count, n)];
 				break;
 			}
 		}
@@ -602,7 +608,14 @@ static void digit(uiEvent_t *ev, int n, void (*pageHandler)(uiEvent_t *ev))
 		menuDataGlobal.currentItemIndex = rows[n];
 	}
 
-	if (isItem((layout->toggles | layout->actions), menuDataGlobal.currentItemIndex))
+	if (isItem(layout->picks, menuDataGlobal.currentItemIndex))
+	{
+		uiEvent_t k = *ev;
+
+		k.keys.key = KEY_GREEN;
+		pageHandler(&k);
+	}
+	else if (isItem((layout->toggles | layout->actions), menuDataGlobal.currentItemIndex))
 	{
 		switchValue(ev, pageHandler);
 	}
@@ -639,6 +652,15 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 	}
 	menuDataGlobal.menuOptionsTimeout = 0; // -1: a quickkey has just been set
 
+	if (isTypingLine() && (KEYCHECK_SHORTUP(ev->keys, KEY_RED) == false))
+	{
+		if ((ev->keys.key != KEY_UP) && (ev->keys.key != KEY_DOWN)) // nothing above or below
+		{
+			pageHandler(ev);
+		}
+		return;
+	}
+
 	bool isDigit = ((ev->keys.key >= KEY_0) && (ev->keys.key <= KEY_9));
 	int keyTile = menuTilesFromKey(ev->keys.key);
 
@@ -653,7 +675,7 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev))
 		{
 			digit(ev, keyTile, pageHandler);
 		}
-		else if ((listView == false) && (isSingle(tile) == false))
+		else if ((listView == false) && (isSingle(tile) == false) && (layout->noQuickkeys == false))
 		{
 			saveQuickkeyMenuIndex(ev->keys.key, menuSystemGetCurrentMenuNumber(), menuDataGlobal.currentItemIndex, 0); // opens the tile
 			menuDataGlobal.menuOptionsTimeout = 0;

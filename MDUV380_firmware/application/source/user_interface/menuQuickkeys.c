@@ -16,6 +16,7 @@
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "interfaces/i2s.h"
 #include "functions/aprsRx.h"
 
@@ -536,6 +537,32 @@ static bool quickkeysStore(void)
 // Menu
 // ---------------------------------------------------------------------------
 
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+// Each slot is on its own key
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "SK2 1",  "",    { 1, MENU_TILE_END } },
+	{ "SK2 2",  "",    { 2, MENU_TILE_END } },
+	{ "SK2 3",  "",    { 3, MENU_TILE_END } },
+	{ "SK2 4",  "",    { 4, MENU_TILE_END } },
+	{ "SK2 5",  "",    { 5, MENU_TILE_END } },
+	{ "SK2 6",  "",    { 6, MENU_TILE_END } },
+	{ "SK2 7",  "",    { 7, MENU_TILE_END } },
+	{ "SK2 8",  "",    { 8, MENU_TILE_END } },
+	{ "SK2 9",  "",    { 9, MENU_TILE_END } },
+	{ "SK2 0",  "",    { 0, MENU_TILE_END } },
+};
+_Static_assert(QUICKKEYS_NUM_SLOTS == 10, "one tile per slot");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	.tiles = pageTilesTable,
+	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.noQuickkeys = true
+};
+#endif
+
 menuStatus_t menuQuickkeys(uiEvent_t *ev, bool isFirstRun)
 {
 	if (isFirstRun)
@@ -556,6 +583,7 @@ menuStatus_t menuQuickkeys(uiEvent_t *ev, bool isFirstRun)
 		voicePromptsAppendLanguageString(currentLanguage->menu);
 		voicePromptsAppendPrompt(PROMPT_SILENCE);
 
+		MENU_PAGE_OPEN(&pageTiles);
 		updateScreen(true);
 		return (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
 	}
@@ -565,7 +593,7 @@ menuStatus_t menuQuickkeys(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent)
 		{
-			handleEvent(ev);
+			MENU_PAGE_EVENT(ev, handleEvent);
 		}
 	}
 
@@ -579,11 +607,11 @@ static void updateScreen(bool isFirstRun)
 	int mNum;
 
 	displayClearBuf();
-	menuDisplayTitle(currentLanguage->quickkeys);
+	menuDisplayTitle(MENU_PAGE_TITLE(currentLanguage->quickkeys));
 
-	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 	{
-		mNum = menuGetMenuOffset(QUICKKEYS_NUM_SLOTS, i);
+		mNum = MENU_PAGE_ITEM(QUICKKEYS_NUM_SLOTS, i);
 		if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 		{
 			continue;
@@ -599,7 +627,7 @@ static void updateScreen(bool isFirstRun)
 
 		menuDisplayEntry(i, mNum, buf, 2, THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_FG_OPTIONS_VALUE, THEME_ITEM_BG);
 
-		if (i == 0)
+		if (mNum == menuDataGlobal.currentItemIndex)
 		{
 			if (isFirstRun == false)
 			{
@@ -612,6 +640,7 @@ static void updateScreen(bool isFirstRun)
 		}
 	}
 
+	MENU_PAGE_FINISH();
 	displayRender();
 }
 

@@ -633,11 +633,6 @@ static listDigits_t listDigitsMode(int menuNum)
 		case MENU_ZONE_LIST:
 		case MENU_CONTACT_LIST:
 		case MENU_DTMF_CONTACT_LIST:
-		case MENU_CONTACT_LIST_SUBMENU:
-		case MENU_LANGUAGE:
-#if defined(HAS_COLOURS)
-		case MENU_THEME:
-#endif
 #if defined(HAS_SSTV_MENU)
 		case MENU_GROUP_SIGNAL:
 		case MENU_GROUP_DATA:
@@ -651,12 +646,11 @@ static listDigits_t listDigitsMode(int menuNum)
 			// FM: GREEN transmits the DTMF code
 			return ((trxGetMode() == RADIO_MODE_ANALOG) ? LIST_DIGITS_SELECT : LIST_DIGITS_OPEN);
 
-		case UI_CHANNEL_QUICK_MENU:
 #if defined(HAS_SSTV_MENU)
 		case MENU_WAYPOINTS:
 		case MENU_SKED:
-#endif
 			return LIST_DIGITS_SELECT;
+#endif
 
 		default:
 			return LIST_DIGITS_NONE;
@@ -1150,9 +1144,6 @@ void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, in
 		{
 			displayThemeApply(fgItem, bgItem);
 			displayPrintCore(textX, y, label, FONT_SIZE_3, TEXT_ALIGN_LEFT, focused);
-#if defined(HAS_MENU_TILES)
-			fgOptItem = menuTilesOnOffColour(value, fgOptItem);
-#endif
 			displayThemeApply((focused ? fgItem : fgOptItem), bgItem);
 			displayPrintCore((DISPLAY_SIZE_X - 4 - valueW), y, value, FONT_SIZE_3, TEXT_ALIGN_LEFT, focused);
 			displayThemeResetToDefault();

@@ -429,6 +429,18 @@ static themeItem_t tileColour(int item, bool onTile)
 	}
 }
 
+static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
+{
+	{ OPTIONS_MENU_APRS_SLOW_RATE, "Slow" },
+	{ OPTIONS_MENU_APRS_FAST_RATE, "Fast" },
+	{ OPTIONS_MENU_APRS_LOW_SPEED, "LowSpd" },
+	{ OPTIONS_MENU_APRS_HIGH_SPEED, "HiSpd" },
+	{ OPTIONS_MENU_APRS_TURN_ANGLE, "Angle" },
+	{ OPTIONS_MENU_APRS_TURN_SLOPE, "Slope" },
+	{ OPTIONS_MENU_APRS_TURN_TIME, "Time" },
+	{ 0, "" }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "Mode",   "",                    { OPTIONS_MENU_APRS_MODE, MENU_TILE_END } },
@@ -449,6 +461,7 @@ static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.rowNames = rowNames,
 	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(OPTIONS_MENU_APRS_LOCATION) | MENU_TILE_BIT(OPTIONS_MENU_APRS_DECAY) | MENU_TILE_BIT(OPTIONS_MENU_APRS_COMPRESSED)),
 	.actions = (MENU_TILE_BIT(OPTIONS_MENU_APRS_COMMENT) | MENU_TILE_BIT(OPTIONS_MENU_APRS_REPLIES)),

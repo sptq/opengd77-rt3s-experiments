@@ -28,6 +28,7 @@
 #include "user_interface/uiGlobals.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "user_interface/uiLocalisation.h"
 
 typedef enum
@@ -479,6 +480,34 @@ enum CONTACT_LIST_QUICK_MENU_ITEMS
 	NUM_CONTACT_LIST_QUICK_MENU_ITEMS    // The last item in the list is used so that we automatically get a total number of items in the list
 };
 
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "TX",     "",    { CONTACT_LIST_QUICK_MENU_SELECT, MENU_TILE_END } },
+	{ "Edit",   "",    { CONTACT_LIST_QUICK_MENU_EDIT, MENU_TILE_END } },
+	{ "Delete", "",    { CONTACT_LIST_QUICK_MENU_DELETE, MENU_TILE_END } },
+};
+_Static_assert(NUM_CONTACT_LIST_QUICK_MENU_ITEMS == 3, "a new entry needs a place in pageTilesTable");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	.tiles = pageTilesTable,
+	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.noQuickkeys = true,
+	.picks = (MENU_TILE_BIT(CONTACT_LIST_QUICK_MENU_SELECT) |
+			MENU_TILE_BIT(CONTACT_LIST_QUICK_MENU_EDIT) |
+			MENU_TILE_BIT(CONTACT_LIST_QUICK_MENU_DELETE)),
+};
+
+static const menuTiles_t pageTilesDTMF MENU_TILE_CONST =
+{
+	.tiles = pageTilesTable,
+	.numTiles = 1,
+	.noQuickkeys = true // its digit does not transmit, GREEN does
+};
+#endif
+
 static void updateSubMenuScreen(void)
 {
 	int mNum = 0;
@@ -490,11 +519,11 @@ static void updateSubMenuScreen(void)
 	displayClearBuf();
 
 	codeplugUtilConvertBufToString((contactListType == MENU_CONTACT_LIST_CONTACT_DIGITAL) ? contactListContactData.name : contactListDTMFContactData.name, buf, 16);
-	menuDisplayTitle(buf);
+	menuDisplayTitle(MENU_PAGE_TITLE(buf));
 
-	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 	{
-		mNum = menuGetMenuOffset(((contactListType == MENU_CONTACT_LIST_CONTACT_DIGITAL) ? NUM_CONTACT_LIST_QUICK_MENU_ITEMS : 1), i);
+		mNum = MENU_PAGE_ITEM(((contactListType == MENU_CONTACT_LIST_CONTACT_DIGITAL) ? NUM_CONTACT_LIST_QUICK_MENU_ITEMS : 1), i);
 		if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 		{
 			continue;
@@ -530,7 +559,7 @@ static void updateSubMenuScreen(void)
 			strncpy(buf, " ", SCREEN_LINE_BUFFER_SIZE);
 		}
 
-		if ((i == 0) && (langTextConst != NULL))
+		if ((mNum == menuDataGlobal.currentItemIndex) && (langTextConst != NULL))
 		{
 			voicePromptsAppendLanguageString(langTextConst);
 			promptsPlayNotAfterTx();
@@ -539,6 +568,7 @@ static void updateSubMenuScreen(void)
 		menuDisplayEntry(i, mNum, buf, 0, THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_COLOUR_NONE, THEME_ITEM_BG);
 	}
 
+	MENU_PAGE_FINISH();
 	displayRender();
 }
 
@@ -661,6 +691,7 @@ menuStatus_t menuContactListSubMenu(uiEvent_t *ev, bool isFirstRun)
 	{
 		menuDataGlobal.currentItemIndex = 0;
 		menuDataGlobal.numItems = ((contactListType == MENU_CONTACT_LIST_CONTACT_DIGITAL) ? NUM_CONTACT_LIST_QUICK_MENU_ITEMS : 1);
+		MENU_PAGE_OPEN((contactListType == MENU_CONTACT_LIST_CONTACT_DIGITAL) ? &pageTiles : &pageTilesDTMF);
 		updateSubMenuScreen();
 		keyboardInit();
 		menuContactListSubMenuExitCode = (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
@@ -671,7 +702,14 @@ menuStatus_t menuContactListSubMenu(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent)
 		{
-			handleSubMenuEvent(ev);
+			if (dtmfSequenceIsKeying())
+			{
+				handleSubMenuEvent(ev); // any key stops it
+			}
+			else
+			{
+				MENU_PAGE_EVENT(ev, handleSubMenuEvent);
+			}
 		}
 	}
 

@@ -8,7 +8,7 @@
  *
  * A tile is where its key is. Tile n of a menu: 1 .. 9, 0, *, # (so up to 9 leave the right column free).
  * The settings pages show up to 12 tiles, each with its name and value.
- * A tile with one entry is set on the page itself, a tile with more opens a short numbered list.
+ * A tile with one entry is set on the page itself, a tile with more opens a second page of tiles.
  * The pages keep their own code for the entries: they ask menuTilesItem() which entry to draw next,
  * and get only the events that concern the selected entry (menuDataGlobal.currentItemIndex).
  */
@@ -42,11 +42,21 @@ typedef struct
 
 typedef struct
 {
+	uint8_t item;
+	char    name[7];                    // 6 characters
+} menuTileRowName_t;
+
+typedef struct
+{
 	const menuTile_t *tiles;
 	uint8_t           numTiles;
+	bool              noQuickkeys;      // SK2 + digit is not for this page
+	const menuTileRowName_t *rowNames;  // names of the entries behind the tiles, the last one has an empty name
 	uint32_t          toggles;          // bit n: entry n has two values, its number key switches it
 	uint32_t          actions;          // bit n: entry n opens something, its number key does it
-	uint32_t          typed;            // bit n: the value of entry n is typed; '#' starts it (done by the page)
+	uint32_t          typed;            // bit n: the value of entry n is typed. Alone on its tile: GREEN opens a line, the keys type.
+	                                    // Else '#' starts it (done by the page)
+	uint32_t          picks;            // bit n: entry n is chosen, its number key does what GREEN does
 	bool            (*applies)(int item);                          // NULL: all. false: n/a now, no row in a list
 	bool            (*value)(int tile, char *buf, size_t size);    // NULL or false: the value of the first entry
 	themeItem_t     (*colour)(int item, bool onTile);              // NULL: all TILE_NEUTRAL. onTile: for the value on the tile of the item
@@ -90,9 +100,7 @@ void menuTilesSetList(bool list);
 bool menuTilesSelectingItem(void);                  // FUNC_REDRAW of the tiles: another entry has been selected
 void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev));
 
-themeItem_t menuTilesOnOffColour(const char *value, themeItem_t other); // green for "On", red for "Off"
-
-// called by menuDisplayEntry(): true when the entry has been drawn as a tile, or as a row of the list of a tile
+// called by menuDisplayEntry(): true when the entry has been drawn as a tile
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart);
 // menuSystem.c
 void menuTilesClose(void);     // another menu: no tiles

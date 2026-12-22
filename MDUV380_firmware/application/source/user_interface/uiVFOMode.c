@@ -3224,6 +3224,13 @@ static themeItem_t tileColour(int item, bool onTile)
 	}
 }
 
+static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
+{
+	{ VFO_SCREEN_QUICK_MENU_DMR_CC_SCAN, "CCscan" },
+	{ VFO_SCREEN_QUICK_MENU_FILTER_DMR_TS, "TSflt" },
+	{ 0, "" }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "VFO",    "",                    { VFO_SCREEN_QUICK_MENU_VFO_A_B, MENU_TILE_END } },
@@ -3245,6 +3252,7 @@ static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.rowNames = rowNames,
 	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_VFO_A_B) | MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_DMR_CC_SCAN) | MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_FILTER_DMR_TS) |
 			MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_FREQ_BIND_MODE) | MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_AUDIO_MUTE)),

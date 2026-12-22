@@ -110,6 +110,15 @@ static themeItem_t tileColour(int item, bool onTile)
 	}
 }
 
+static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
+{
+	{ GENERAL_OPTIONS_MENU_KEYPAD_TIMER_LONG, "Long" },
+	{ GENERAL_OPTIONS_MENU_KEYPAD_TIMER_REPEAT, "Repeat" },
+	{ GENERAL_OPTIONS_APO, "Time" },
+	{ GENERAL_OPTIONS_APO_WITH_RF, "WithRF" },
+	{ 0, "" }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "Keys",   "Key long / repeat",   { GENERAL_OPTIONS_MENU_KEYPAD_TIMER_LONG, GENERAL_OPTIONS_MENU_KEYPAD_TIMER_REPEAT, MENU_TILE_END } },
@@ -131,6 +140,7 @@ static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.rowNames = rowNames,
 	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(GENERAL_OPTIONS_VOLUME_LOCK) | MENU_TILE_BIT(GENERAL_CHANNELS_ARE_READ_ONLY) | MENU_TILE_BIT(GENERAL_OPTIONS_SAFE_POWER_ON) |
 			MENU_TILE_BIT(GENERAL_OPTIONS_APO_WITH_RF) | MENU_TILE_BIT(GENERAL_OPTIONS_MENU_SATELLITE_MANUAL_AUTO)),

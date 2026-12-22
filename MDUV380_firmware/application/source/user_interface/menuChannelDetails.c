@@ -905,6 +905,34 @@ static void updateFrequency(int frequency)
 // Fork: the tiles of this page, see menuTiles.h. 4, 5 and 6 are different on FM and DMR, so the
 // entries of the other mode (n/a) are not shown
 // ---------------------------------------------------------------------------
+static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
+{
+	{ CH_DETAILS_RXFREQ, "Rx" },
+	{ CH_DETAILS_TXFREQ, "Tx" },
+	{ CH_DETAILS_FREQ_STEP, "Step" },
+	{ CH_DETAILS_RXCSS, "Rx" },
+	{ CH_DETAILS_TXCSS, "Tx" },
+	{ CH_DETAILS_DMR_CC, "CC" },
+	{ CH_DETAILS_DMR_TS, "TS" },
+	{ CH_DETAILS_RXGROUP, "TGlist" },
+	{ CH_DETAILS_CONTACT, "Contct" },
+	{ CH_DETAILS_DMRID, "ID" },
+	{ CH_DETAILS_DMR_FORCE_DMO, "DMO" },
+	{ CH_DETAILS_TA_TX_TS1, "TS1" },
+	{ CH_DETAILS_TA_TX_TS2, "TS2" },
+	{ CH_DETAILS_ZONE_SKIP, "Z.skip" },
+	{ CH_DETAILS_ALL_SKIP, "A.skip" },
+	{ CH_DETAILS_TOT, "TOT" },
+	{ CH_DETAILS_RXONLY, "RxOnly" },
+	{ CH_DETAILS_VOX, "VOX" },
+	{ CH_DETAILS_USE_LOCATION, "Use" },
+	{ CH_DETAILS_LOCATION_LAT, "Lat" },
+	{ CH_DETAILS_LOCATION_LON, "Lon" },
+	{ CH_DETAILS_NO_BEEP, "Beep" },
+	{ CH_DETAILS_NO_ECO, "Eco" },
+	{ 0, "" }
+};
+
 static const menuTile_t tilesFM[] MENU_TILE_CONST =
 {
 	{ "Name",   "",                    { CH_DETAILS_NAME, MENU_TILE_END } },
@@ -1092,6 +1120,7 @@ static const char *tileHint(int item)
 { \
 	.tiles = (table), \
 	.numTiles = MENU_TILES_MAX, \
+	.rowNames = rowNames, \
 	.toggles = CHANNEL_TOGGLES, \
 	.typed = CHANNEL_TYPED, \
 	.applies = tileItemApplies, \
@@ -1145,16 +1174,7 @@ static void handleTilesEvent(uiEvent_t *ev)
 
 	if (isKey && menuTilesInList())
 	{
-		if ((menuDataGlobal.currentItemIndex == CH_DETAILS_NAME) && (KEYCHECK_SHORTUP(ev->keys, KEY_RED) == false))
-		{
-			if ((ev->keys.key != KEY_UP) && (ev->keys.key != KEY_DOWN)) // no other row here
-			{
-				handleEvent(ev);
-			}
-			return;
-		}
-
-		if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuDataGlobal.currentItemIndex < 32) && (CHANNEL_TYPED & MENU_TILE_BIT(menuDataGlobal.currentItemIndex)))
+		if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuDataGlobal.currentItemIndex != CH_DETAILS_NAME) && (menuDataGlobal.currentItemIndex < 32) && (CHANNEL_TYPED & MENU_TILE_BIT(menuDataGlobal.currentItemIndex)))
 		{
 			freqEnterReset();
 			coordinateIsNeg = false;

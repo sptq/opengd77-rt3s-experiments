@@ -110,6 +110,25 @@ static themeItem_t tileColour(int item, bool onTile)
 	}
 }
 
+static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
+{
+	{ RADIO_OPTIONS_MENU_USER_POWER, "User" },
+#if defined(PLATFORM_MDUV380) && !defined(PLATFORM_VARIANT_UV380_PLUS_10W)
+	{ RADIO_OPTIONS_MENU_FORCE_10W, "Mode" },
+#endif
+	{ RADIO_OPTIONS_MENU_SCAN_MODE, "Mode" },
+	{ RADIO_OPTIONS_MENU_SCAN_DELAY, "Delay" },
+	{ RADIO_OPTIONS_MENU_SCAN_STEP_TIME, "Dwell" },
+	{ RADIO_OPTIONS_MENU_SCAN_ON_BOOT, "Boot" },
+	{ RADIO_OPTIONS_MENU_GLOBAL_SQUELCH, "Global" },
+	{ RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_VHF, "VHF" },
+#if !defined(PLATFORM_MD380)
+	{ RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_220MHz, "220" },
+#endif
+	{ RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_UHF, "UHF" },
+	{ 0, "" }
+};
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "TXlock", "",                    { RADIO_OPTIONS_TX_INHIBIT, MENU_TILE_END } },
@@ -143,6 +162,7 @@ static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.rowNames = rowNames,
 	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(RADIO_OPTIONS_TX_INHIBIT) | MENU_TILE_BIT(RADIO_OPTIONS_MENU_PTT_TOGGLE) | RADIO_TILE_10W |
 			MENU_TILE_BIT(RADIO_OPTIONS_MENU_SCAN_ON_BOOT) | MENU_TILE_BIT(RADIO_OPTIONS_MENU_GLOBAL_SQUELCH) | MENU_TILE_BIT(RADIO_OPTIONS_MENU_DMR_CRC)),
