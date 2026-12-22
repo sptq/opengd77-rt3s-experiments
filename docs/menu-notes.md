@@ -23,7 +23,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   **The knob never leaves the menu level** and nothing has to be closed. Numbers, tones, power and frequencies: a slider in the
   line at the bottom, live and as soon as the tile is selected. Words: a box beside the tile, gone after 2 s or with the next
   key. Two values: only the tile changes. (A list over the whole page was refused: "these are submenus".) A tile only opens at once when the knob cannot set the value it
-  shows (Name, Location). The line at the bottom has the setting with its whole value. Entries that do not apply (FM / DMR) are not shown.
+  shows (Name). The line at the bottom has the setting with its whole value. Entries that do not apply (FM / DMR) are not shown.
 - **Colours tell something, never decorate.** Settings pages: the number of a tile is green, its name light grey, the value
   bold white or in its colour. The selection is grey, the main menu and its groups keep green.
   Values: green = good, default; orange = warning; red = faulty. Numbers, frequencies and tones have no colour. "On" is green and "Off" is red,
@@ -41,8 +41,10 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - **Every list with up to 10 entries** shows row numbers, and the number key opens the row. Longer lists have no numbers.
 - **Stored quickkeys keep working.** Do not change existing values of `enum MENU_SCREENS` (IDs up to 31 are stored),
   of `quickkeyAction_t`, or the entry positions in the option lists and `CH_DETAILS_*`. New values go at the end.
+- **Rx and Tx frequency are separate tiles**, each moves alone (asked for; before, Tx went along). Shifts: their own value.
 - **KISS.** One place for each idea; look for something that exists before adding a function.
 - **RAM and flash are scarce.** Measure both after each change.
+- **The user guide is `menu-guide.md`.** Its tables have the texts of `menuHelp.c`; a new entry or text belongs in both.
 
 ## How it is built
 
@@ -74,7 +76,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 | | upstream main | this branch |
 |---|---|---|
 | Main RAM free | 6120 | 4968 |
-| Flash free below the codec (`0x807537C`) | 16564 | 26820 |
+| Flash free below the codec (`0x807537C`) | 16564 | 26972 |
 
 About 930 bytes of the RAM are the history of the RSSI graph, the menu itself needs about 200.
 
