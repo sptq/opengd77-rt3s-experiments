@@ -39,6 +39,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - **Every list with up to 10 entries** shows row numbers, and the number key opens the row. Longer lists have no numbers.
 - **Stored quickkeys keep working.** Do not change existing values of `enum MENU_SCREENS` (IDs up to 31 are stored),
   of `quickkeyAction_t`, or the entry positions in the option lists and `CH_DETAILS_*`. New values go at the end.
+- **KISS.** One place for each idea; look for something that exists before adding a function.
 - **RAM and flash are scarce.** Measure both after each change.
 
 ## How it is built
@@ -53,6 +54,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   everything back. So a page must (1) wrap what acts at once (hardware, saving) in `MENU_PAGE_EFFECT()`, and (2) name in
   `pageState[]` what the knob changes besides `nonVolatileSettings`. Nothing is drawn on the display meanwhile.
 - `tileRange()` of a page: position of a frequency in its band, for the slider (too many values to step through).
+- `uiFormat.c`: age, duration, S units and frequency as text, for all screens. Use these, do not write another one.
 - `rowNames[]` of a page: the short names on the second pages, by entry. `noKnob`: entries the knob does not set. `picks`: entries whose key does what `GREEN` does.
 - `tileNames[]` in `menuDisplayMenuList.c`: short names of menu entries, 6 characters. The full name is below the tiles.
 - `menuTiles.c`, the tables, and the pages Channel details, Contact details, Quickkeys and Themes are after the codec
@@ -67,8 +69,8 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 
 | | upstream main | this branch |
 |---|---|---|
-| Main RAM free | 6120 | 4992 |
-| Flash free below the codec (`0x807537C`) | 16564 | 26436 |
+| Main RAM free | 6120 | 4976 |
+| Flash free below the codec (`0x807537C`) | 16564 | 26956 |
 
 About 930 bytes of the RAM are the history of the RSSI graph, the menu itself needs about 200.
 
