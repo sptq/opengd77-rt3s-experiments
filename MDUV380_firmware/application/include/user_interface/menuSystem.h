@@ -484,6 +484,7 @@ typedef enum
 	QUICKKEY_ACTION_DECODER_DTMF,   // Fork: the Decoders screen, opened on this view
 	QUICKKEY_ACTION_DECODER_CW,
 	QUICKKEY_ACTION_DECODER_STQC,
+	QUICKKEY_ACTION_MENU_SIGNAL,    // Fork: Signal menu (RSSI, Last heard, ...) as a quick menu
 	QUICKKEY_ACTION_MAX
 } quickkeyAction_t;
 

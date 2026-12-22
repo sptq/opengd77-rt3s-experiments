@@ -42,11 +42,11 @@ static menuStatus_t menuDisplayListExitCode = MENU_STATUS_SUCCESS;
 static bool quickkeySk2Held = false;
 
 #if defined(HAS_EMCOM_UI)
-// Icon tiles: in the EMCOM style, and always for the Data menu (made to be used as a quick menu)
+// Icon tiles: in the EMCOM style, and always for the Data and Signal menus (made to be used as quick menus)
 static bool useTiles(void)
 {
 #if defined(HAS_SSTV_MENU)
-	if (menuSystemGetCurrentMenuNumber() == MENU_GROUP_DATA)
+	if ((menuSystemGetCurrentMenuNumber() == MENU_GROUP_DATA) || (menuSystemGetCurrentMenuNumber() == MENU_GROUP_SIGNAL))
 	{
 		return true;
 	}
