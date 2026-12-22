@@ -110,7 +110,7 @@ menuStatus_t menuDisplayMenuList(uiEvent_t *ev, bool isFirstRun)
 }
 
 #if defined(HAS_EMCOM_UI)
-// Fork: EMCOM style launcher: tiles with an icon and the key number (1..9, 0), 3 x 3 like the
+// Fork: EMCOM style launcher: tiles with an icon, a short name and the key number (1..9, 0), 3 x 3 like the
 // keypad for up to 9 entries, else 4 columns,
 // the full name of the selected entry in the bottom bar.
 #define GRID_ROWS      3
@@ -198,30 +198,94 @@ static void drawIcon(int16_t x, int16_t y, uiIcon_t icon, bool inverted)
 	}
 }
 
-#define TILE_NAME_CHARS   8  // FONT_SIZE_1 in a 51 pixel tile
+// Name under the icon, FONT_SIZE_1: 8 characters in a 51 pixel tile (3 columns), 6 in a 38 pixel tile (4 columns)
+#define TILE_NAME_MAX     8
 
-// Names under the icons: 3 columns, and only when all of them fit
-static bool tileNamesFit(void)
+typedef struct
 {
-	if (menuDataGlobal.numItems > 9)
-	{
-		return false;
-	}
-	for (int k = 0; k < menuDataGlobal.numItems; k++)
-	{
-		const char *name = menuItemName(&menuDataGlobal.currentMenuList[k]);
+	uint8_t menuNum;
+	char    name[TILE_NAME_MAX];
+} tileName_t;
 
-		if ((name == NULL) || (strlen(name) > TILE_NAME_CHARS))
+// English names that are too long for the tile (the bottom bar shows the full name).
+// The entries of the Options menu (10, so 4 columns): 6 characters at most
+static const tileName_t tileNames[] =
+{
+	{ MENU_CHANNEL_DETAILS,   "Channel"  },
+	{ MENU_CONTACT_LIST,      "DMR"      },
+	{ MENU_DTMF_CONTACT_LIST, "FM DTMF"  },
+	{ MENU_CONTACT_NEW,       "New"      },
+	{ MENU_LAST_HEARD,        "Heard"    },
+	{ MENU_SATELLITE,         "Sat"      },
+	{ MENU_RADIO_INFOS,       "Radio"    },
+	{ MENU_FIRMWARE_INFO,     "Firmware" },
+	{ MENU_GENERAL,           "Gen."     },
+	{ MENU_RADIO,             "Radio"    },
+	{ MENU_DISPLAY,           "Screen"   },
+	{ MENU_SOUND,             "Sound"    },
+	{ MENU_LANGUAGE,          "Lang."    },
+	{ MENU_CALIBRATION,       "Calib."   },
+#if defined(HAS_COLOURS)
+	{ MENU_THEME,             "Theme"    },
+#endif
+#if !defined(PLATFORM_GD77S)
+	{ MENU_APRS,              "APRS"     },
+#endif
+	{ MENU_RESET_CUSTOM_DATA, "Reset"    },
+	{ MENU_QUICKKEYS,         "Keys"     },
+#if defined(HAS_SSTV_MENU)
+	{ MENU_EVENT_LOG,         "Events"   },
+	{ MENU_PACE,              "PACE"     },
+	{ MENU_RADIO_CHECK,       "RadioChk" },
+	{ MENU_NET_CONTROL,       "Net ctrl" },
+	{ MENU_GROUP_EMERGENCY,   "Emerg."   },
+#endif
+};
+
+// Every tile gets a name: the full one when it fits, else the short English one, else (another
+// language) the start of the full one with a '.'
+static void tileName(const menuItemNewData_t *item, size_t maxChars, char *buf)
+{
+	const char *name = menuItemName(item);
+	size_t n;
+
+	buf[0] = 0;
+	if (name == NULL)
+	{
+		return;
+	}
+
+	if (strlen(name) <= maxChars)
+	{
+		strcpy(buf, name);
+		return;
+	}
+
+	if ((item->stringOffset < 0) || (currentLanguage == &languages[0]))
+	{
+		for (size_t i = 0; i < (sizeof(tileNames) / sizeof(tileNames[0])); i++)
 		{
-			return false;
+			if ((tileNames[i].menuNum == item->menuNum) && (strnlen(tileNames[i].name, TILE_NAME_MAX) <= maxChars))
+			{
+				memcpy(buf, tileNames[i].name, TILE_NAME_MAX);
+				buf[TILE_NAME_MAX] = 0;
+				return;
+			}
 		}
 	}
-	return true;
+
+	n = (maxChars - 1);
+	memcpy(buf, name, n);
+	while ((n > 1) && (buf[n - 1] == ' '))
+	{
+		n--;
+	}
+	buf[n] = '.';
+	buf[n + 1] = 0;
 }
 
 static void updateGridScreen(const char *title)
 {
-	const bool names = tileNamesFit();
 	const int cols = ((menuDataGlobal.numItems <= 9) ? 3 : 4);
 	const int16_t tileW = ((cols == 3) ? 51 : 38);
 	int sel = menuDataGlobal.currentItemIndex;
@@ -250,7 +314,7 @@ static void updateGridScreen(const char *title)
 		// icon: foreground colour, or the background colour on the selected tile
 		// (displaySetPixel(..., true) draws the foreground colour)
 		displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
-		drawIcon((x + ((tileW - 16) / 2)), (y + (names ? 4 : 8)), menuIcon(&menuDataGlobal.currentMenuList[k]), (selected == false));
+		drawIcon((x + ((tileW - 16) / 2)), (y + 4), menuIcon(&menuDataGlobal.currentMenuList[k]), (selected == false));
 
 		if (k < 10)
 		{
@@ -260,13 +324,11 @@ static void updateGridScreen(const char *title)
 			displayPrintCore((x + 2), (y + 1), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
 		}
 
-		if (names)
-		{
-			const char *name = menuItemName(&menuDataGlobal.currentMenuList[k]);
+		char name[TILE_NAME_MAX + 1];
 
-			displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
-			displayPrintCore((x + ((tileW - ((int16_t)strlen(name) * 6)) / 2)), (y + 21), name, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
-		}
+		tileName(&menuDataGlobal.currentMenuList[k], (size_t)((tileW - 2) / 6), name);
+		displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
+		displayPrintCore((x + ((tileW - ((int16_t)strlen(name) * 6)) / 2)), (y + 21), name, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
 	}
 
 	// scroll marks
