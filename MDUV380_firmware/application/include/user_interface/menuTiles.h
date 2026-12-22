@@ -54,8 +54,9 @@ typedef struct
 	const char     *(*hint)(int item);                             // NULL (also as the result): the usual one, in the lists
 } menuTiles_t;
 
-// Colours of values. Only for settings with a state that matters: normal or in operation, needs attention, faulty.
-// Receive and transmit values are green and red. A plain value has no colour, n/a is grey
+// Colours of values. "On" is green and "Off" is red, everywhere. TILE_WARNING goes before that: an "On" that stops or
+// risks something is orange. Other settings have a colour only when their state matters. Receive and transmit values
+// are green and red. A plain value has no colour, n/a is grey
 #define TILE_NEUTRAL    THEME_ITEM_COLOUR_NONE
 #define TILE_GOOD       THEME_ITEM_FG_RSSI_BAR
 #define TILE_WARNING    THEME_ITEM_FG_RSSI_BAR_S9P
@@ -88,6 +89,8 @@ bool menuTilesInList(void);
 void menuTilesSetList(bool list);
 bool menuTilesSelectingItem(void);                  // FUNC_REDRAW of the tiles: another entry has been selected
 void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev));
+
+themeItem_t menuTilesOnOffColour(const char *value, themeItem_t other); // green for "On", red for "Off"
 
 // called by menuDisplayEntry(): true when the entry has been drawn as a tile, or as a row of the list of a tile
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart);

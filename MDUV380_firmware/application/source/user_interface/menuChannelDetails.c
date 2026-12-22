@@ -964,6 +964,11 @@ static bool tileItemApplies(int item)
 	}
 }
 
+static bool tileVoxIsOn(void)
+{
+	return (channelAllowsVOX() && (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_VOX) != 0));
+}
+
 static bool tileValue(int tile, char *buf, size_t size)
 {
 	switch (tile)
@@ -1031,12 +1036,9 @@ static bool tileValue(int tile, char *buf, size_t size)
 			return true;
 
 		case 9:
-			if (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY)) // more important than the time-out
-			{
-				snprintf(buf, size, "RxOnly");
-				return true;
-			}
-			return false;
+			// can it transmit? (not the time-out, its "Off" would read as "TX off")
+			snprintf(buf, size, "%s", (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) ? "RxOnly" : (tileVoxIsOn() ? "VOX" : currentLanguage->on)));
+			return true;
 
 		case 11:
 			snprintf(buf, size, "...");
@@ -1064,11 +1066,11 @@ static themeItem_t tileColour(int item, bool onTile)
 		case CH_DETAILS_TXCSS:
 			return ((TxCSSType != CSS_TYPE_NONE) ? TILE_TX : TILE_NEUTRAL);
 		case CH_DETAILS_TOT:
-			return ((onTile && codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY)) ? TILE_WARNING : TILE_NEUTRAL);
+			return ((onTile && (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) || tileVoxIsOn())) ? TILE_WARNING : TILE_NEUTRAL);
 		case CH_DETAILS_RXONLY: // no transmission
 			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) ? TILE_WARNING : TILE_GOOD);
 		case CH_DETAILS_VOX: // transmits by itself
-			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_VOX) ? TILE_WARNING : TILE_GOOD);
+			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_VOX) ? TILE_WARNING : TILE_NEUTRAL);
 		case CH_DETAILS_ZONE_SKIP:
 			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ZONE_SKIP) ||
 					(onTile && codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ALL_SKIP))) ? TILE_WARNING : TILE_GOOD);

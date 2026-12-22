@@ -20,8 +20,9 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   A setting with two values switches at once with its key; others are only selected. Related settings share a tile that
   opens a short list. Entries that do not apply (FM / DMR) are not shown.
 - **Colours tell something, never decorate.** Settings pages: the selection is grey, the main menu and its groups keep green.
-  Values: green = good, default; orange = warning; red = faulty. Rx is green, Tx is red. Only settings with a state that
-  matters get a colour (then always, also in the good state); plain values are white, n/a is grey.
+  Values: green = good, default; orange = warning; red = faulty. Rx is green, Tx is red. "On" is green and "Off" is red in all
+  submenus; only an "On" that stops or risks something (TX inhibit, PTT latch, VOX, locked channels) is orange.
+  Other settings get a colour only when their state matters; plain values are white, n/a is grey.
 - **Every list with up to 10 entries** shows row numbers, and the number key opens the row. Longer lists have no numbers.
 - **Stored quickkeys keep working.** Do not change existing values of `enum MENU_SCREENS` (IDs up to 31 are stored),
   of `quickkeyAction_t`, or the entry positions in the option lists and `CH_DETAILS_*`. New values go at the end.
@@ -47,7 +48,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 | | upstream main | this branch |
 |---|---|---|
 | Main RAM free | 6120 | 4648 |
-| Flash free below the codec (`0x807537C`) | 16564 | 10444 |
+| Flash free below the codec (`0x807537C`) | 16564 | 10380 |
 
 ## Working with the owner
 

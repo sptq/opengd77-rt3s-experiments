@@ -96,13 +96,11 @@ static themeItem_t tileColour(int item, bool onTile)
 	switch (item)
 	{
 		case RADIO_OPTIONS_TX_INHIBIT: // no transmission
-			return (settingsIsOptionBitSet(BIT_TX_INHIBIT) ? TILE_WARNING : TILE_GOOD);
-		case RADIO_OPTIONS_MENU_TX_FREQ_LIMITS: // off: transmits outside the bands
-			return ((nonVolatileSettings.txFreqLimited == BAND_LIMITS_NONE) ? TILE_WARNING : TILE_GOOD);
+			return (settingsIsOptionBitSet(BIT_TX_INHIBIT) ? TILE_WARNING : TILE_NEUTRAL);
+		case RADIO_OPTIONS_MENU_TX_FREQ_LIMITS: // on, CPS
+			return ((nonVolatileSettings.txFreqLimited != BAND_LIMITS_NONE) ? TILE_GOOD : TILE_NEUTRAL);
 		case RADIO_OPTIONS_MENU_PTT_TOGGLE: // keeps transmitting after PTT is released
-			return (settingsIsOptionBitSet(BIT_PTT_LATCH) ? TILE_WARNING : TILE_GOOD);
-		case RADIO_OPTIONS_MENU_DMR_CRC:
-			return (settingsIsOptionBitSet(BIT_DMR_CRC_IGNORED) ? TILE_WARNING : TILE_GOOD);
+			return (settingsIsOptionBitSet(BIT_PTT_LATCH) ? TILE_WARNING : TILE_NEUTRAL);
 #if defined(PLATFORM_MDUV380) && !defined(PLATFORM_VARIANT_UV380_PLUS_10W)
 		case RADIO_OPTIONS_MENU_FORCE_10W: // power table of the 10 W radio
 			return (settingsIsOptionBitSet(BIT_FORCE_10W_RADIO) ? TILE_WARNING : TILE_GOOD);

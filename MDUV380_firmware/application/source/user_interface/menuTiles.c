@@ -315,6 +315,21 @@ static void drawText(int16_t x, int16_t y, const char *text, ucFont_t font, them
 	displayPrintCore(x, y, text, font, TEXT_ALIGN_LEFT, (selected && selectionIsInverse()));
 }
 
+// The value can be cut to the width of a tile (translated words)
+static bool isWord(const char *value, const char *word)
+{
+	return ((strcmp(value, word) == 0) || ((strlen(value) == TILE_CHARS) && (strncmp(value, word, TILE_CHARS) == 0)));
+}
+
+themeItem_t menuTilesOnOffColour(const char *value, themeItem_t other)
+{
+	if (selectionIsInverse()) // mono, contrast: no colours
+	{
+		return other;
+	}
+	return (isWord(value, currentLanguage->on) ? TILE_GOOD : (isWord(value, currentLanguage->off) ? TILE_FAULT : other));
+}
+
 static themeItem_t valueColour(int item, bool onTile, const char *value, themeItem_t neutral)
 {
 	themeItem_t colour = ((layout->colour != NULL) ? layout->colour(item, onTile) : TILE_NEUTRAL);
@@ -323,7 +338,11 @@ static themeItem_t valueColour(int item, bool onTile, const char *value, themeIt
 	{
 		return THEME_ITEM_FG_DECORATION;
 	}
-	return (((colour != TILE_NEUTRAL) && (selectionIsInverse() == false)) ? colour : neutral);
+	if (selectionIsInverse())
+	{
+		return neutral;
+	}
+	return ((colour == TILE_WARNING) ? colour : menuTilesOnOffColour(value, ((colour != TILE_NEUTRAL) ? colour : neutral)));
 }
 
 // Row of a list: number, name on the left, value on the right

@@ -1150,6 +1150,9 @@ void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, in
 		{
 			displayThemeApply(fgItem, bgItem);
 			displayPrintCore(textX, y, label, FONT_SIZE_3, TEXT_ALIGN_LEFT, focused);
+#if defined(HAS_MENU_TILES)
+			fgOptItem = menuTilesOnOffColour(value, fgOptItem);
+#endif
 			displayThemeApply((focused ? fgItem : fgOptItem), bgItem);
 			displayPrintCore((DISPLAY_SIZE_X - 4 - valueW), y, value, FONT_SIZE_3, TEXT_ALIGN_LEFT, focused);
 			displayThemeResetToDefault();
