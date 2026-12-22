@@ -18,6 +18,7 @@
 #include "user_interface/uiUtilities.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/menuTiles.h"
+#include "user_interface/menuHelp.h"
 #include "functions/sound.h"
 
 #if defined(HAS_MENU_TILES)
@@ -769,6 +770,38 @@ static void showPage(uiEvent_t *ev, bool turned)
 	}
 	hold = false;
 	displayRender();
+}
+
+// See menuHelp.h
+bool menuTilesHelpItem(int n, menuHelpItem_t *help)
+{
+	if ((layout == NULL) || isTypingLine() || isQuickkeyView())
+	{
+		return false;
+	}
+	if (listView)
+	{
+		help->item = itemAt(n);
+		help->key = menuTilesKey(n);
+		help->name = rowName(help->item);
+		help->selected = (help->item == menuDataGlobal.currentItemIndex);
+		return (help->item >= 0);
+	}
+	for (int t = 0; t < layout->numTiles; t++)
+	{
+		for (int i = 0; (i < MENU_TILE_ITEMS_MAX) && (layout->tiles[t].items[i] != MENU_TILE_END); i++)
+		{
+			if (n-- == 0)
+			{
+				help->item = layout->tiles[t].items[i];
+				help->key = ((i == 0) ? menuTilesKey(t) : ' ');
+				help->name = ((i == 0) ? layout->tiles[t].name : rowName(help->item));
+				help->selected = (help->item == menuDataGlobal.currentItemIndex);
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 // Before each event of a menu: the box goes away by itself

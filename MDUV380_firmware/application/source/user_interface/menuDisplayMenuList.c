@@ -30,6 +30,7 @@
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
 #include "user_interface/menuTiles.h"
+#include "user_interface/menuHelp.h"
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiIcons.h"
 
@@ -307,7 +308,7 @@ static void updateGridScreen(const char *title)
 	int sel = menuDataGlobal.currentItemIndex;
 
 	displayClearBuf();
-	menuDisplayTitle(title);
+	menuDisplayTitleCounter(title, "#?"); // hold #: help
 
 	for (int k = 0; (k < menuDataGlobal.numItems) && (k < MENU_TILES_MAX); k++)
 	{
@@ -358,6 +359,29 @@ static void lockFromMenu(bool ptt)
 	}
 	menuSystemPopAllAndDisplayRootMenu();
 	menuSystemPushNewMenu(UI_LOCK_SCREEN);
+}
+
+// See menuHelp.h
+bool menuDisplayListHelpItem(int n, menuHelpItem_t *help)
+{
+	int menu = menuSystemGetCurrentMenuNumber();
+	bool isMenu = ((menu == MENU_MAIN_MENU) || (menu == MENU_CONTACTS_MENU) || (menu == MENU_OPTIONS)
+#if defined(HAS_SSTV_MENU)
+			|| ((menu >= MENU_GROUP_SIGNAL) && (menu <= MENU_GROUP_INFO))
+#endif
+			);
+
+	if ((isMenu == false) || (n >= menuDataGlobal.numItems))
+	{
+		return false;
+	}
+
+	const menuItemNewData_t *item = &menuDataGlobal.currentMenuList[n];
+	help->item = (((item->menuNum == -1) || (item->menuNum == MENU_DECODERS)) ? item->stringOffset : item->menuNum);
+	help->key = menuTilesKey(n);
+	help->name = menuItemName(item);
+	help->selected = (n == menuDataGlobal.currentItemIndex);
+	return true;
 }
 
 static void openEntry(const menuItemNewData_t *item)

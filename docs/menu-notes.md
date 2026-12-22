@@ -32,6 +32,8 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - **All submenus use this grid**, also the pages behind a tile and the quick menus (asked for twice). Rows are only for lists
   whose length depends on the codeplug or the user: zones, contacts, Waypoints, Sked, and the colours of a theme.
   A text to type (name, number) is a line alone on the screen.
+- **Holding `#` is help**, on all pages with tiles; `#?` on the right of the title says so. A short `#` keeps its meaning. Every
+  position has a text, in plain English.
 - **Titles show the path** (EMCOM style): `OPTIONS > APRS`, `DISPLAY > LIGHT`. It is shortened when the title is long. On the
   right of the title there is only a page or a position.
 - **All receive screens have the same places**: below the title the state on the left, then level or counts, the receive
@@ -54,6 +56,8 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   everything back. So a page must (1) wrap what acts at once (hardware, saving) in `MENU_PAGE_EFFECT()`, and (2) name in
   `pageState[]` what the knob changes besides `nonVolatileSettings`. Nothing is drawn on the display meanwhile.
 - `tileRange()` of a page: position of a frequency in its band, for the slider (too many values to step through).
+- `menuHelp.c`: all help texts. A new entry of a page needs its text at the same place as in the enum of the page, with the same
+  `#if`; a new menu needs a line in `menus[]`.
 - `uiFormat.c`: age, duration, S units and frequency as text, for all screens. Use these, do not write another one.
 - `rowNames[]` of a page: the short names on the second pages, by entry. `noKnob`: entries the knob does not set. `picks`: entries whose key does what `GREEN` does.
 - `tileNames[]` in `menuDisplayMenuList.c`: short names of menu entries, 6 characters. The full name is below the tiles.
@@ -69,13 +73,14 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 
 | | upstream main | this branch |
 |---|---|---|
-| Main RAM free | 6120 | 4976 |
-| Flash free below the codec (`0x807537C`) | 16564 | 26956 |
+| Main RAM free | 6120 | 4968 |
+| Flash free below the codec (`0x807537C`) | 16564 | 26820 |
 
 About 930 bytes of the RAM are the history of the RSSI graph, the menu itself needs about 200.
 
 ## Working with the owner
 
+- These are changes of the UI only: do not test all variants of the radio and all knob positions, a few pictures are enough.
 - Tests of the knob: 3 steps up and 3 down for each setting with word values, not for numbers.
 - Short messages, often new ones while the work is running: they are additions, not a restart.
 - **New look: send a sample picture first**, before building and testing. If something does not fit his rule, ask.

@@ -30,6 +30,7 @@
 #include "user_interface/uiGlobals.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/menuTiles.h"
+#include "user_interface/menuHelp.h"
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
@@ -695,9 +696,16 @@ void menuSystemCallCurrentMenuTick(uiEvent_t *ev)
 	menuStatus_t status;
 
 #if defined(HAS_MENU_TILES)
-	menuTilesTick(ev);
-#endif
 	menuSystemPreProcessEvent(ev);
+	if (menuHelpHandlesEvent(ev))
+	{
+		menuSystemPostProcessEvent(ev);
+		return;
+	}
+	menuTilesTick(ev);
+#else
+	menuSystemPreProcessEvent(ev);
+#endif
 	menuListHandleDigits(ev);
 
 	if (menuDataGlobal.controlData.stack[menuDataGlobal.controlData.stackPosition] == MENU_EMPTY)
@@ -1072,7 +1080,11 @@ void menuDisplayTitleCounter(const char *title, const char *counter)
 		}
 		titleText(buf, sizeof(buf), title, path);
 
-		if ((menuTilesOwnTitle() == false) && (counter == NULL) && (menuDataGlobal.numItems > 1))
+		if (menuTilesOwnTitle())
+		{
+			counter = "#?"; // hold #: help
+		}
+		else if ((counter == NULL) && (menuDataGlobal.numItems > 1))
 		{
 			snprintf(pos, sizeof(pos), "%d/%d", (int)(menuDataGlobal.currentItemIndex + 1), (int)menuDataGlobal.numItems);
 			counter = pos;
