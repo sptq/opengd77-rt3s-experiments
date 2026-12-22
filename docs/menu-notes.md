@@ -19,7 +19,9 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - **Settings pages are tiles too**, with name and value: number key or arrows select, the knob changes the value.
   A setting with two values switches at once with its key; others are only selected. Related settings share a tile
   (marked `+`): the knob sets the first of them on the tile itself, the same number again or `GREEN` (*OPEN*) shows the others
-  on a second page. After the knob `GREEN` is *OK* and saves. A tile only opens at once when the knob cannot set the value it
+  on a second page. After the knob `GREEN` is *OK* and saves.
+  Each turn of the knob shows a list of all values with the current one marked, in columns and pages when it is long. `GREEN` or
+  `RED` closes only the list. A tile only opens at once when the knob cannot set the value it
   shows (Name, Freq, Location). The line at the bottom has the setting with its whole value. Entries that do not apply (FM / DMR) are not shown.
 - **Colours tell something, never decorate.** Settings pages: the number of a tile is green, its name light grey, the value
   bold white or in its colour. The selection is grey, the main menu and its groups keep green.
@@ -29,6 +31,10 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - **All submenus use this grid**, also the pages behind a tile and the quick menus (asked for twice). Rows are only for lists
   whose length depends on the codeplug or the user: zones, contacts, Waypoints, Sked, and the colours of a theme.
   A text to type (name, number) is a line alone on the screen.
+- **Titles show the path** (EMCOM style): `OPTIONS > APRS`, `DISPLAY > LIGHT`. It is shortened when the title is long. On the
+  right of the title there is only a page or a position.
+- **All receive screens have the same places**: below the title the state on the left, then level or counts, the receive
+  frequency always on the right; keys in the bar at the bottom.
 - **Every list with up to 10 entries** shows row numbers, and the number key opens the row. Longer lists have no numbers.
 - **Stored quickkeys keep working.** Do not change existing values of `enum MENU_SCREENS` (IDs up to 31 are stored),
   of `quickkeyAction_t`, or the entry positions in the option lists and `CH_DETAILS_*`. New values go at the end.
@@ -41,6 +47,10 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - `menuTiles.c` / `.h`: geometry, soft keys, and the engine of the settings pages. The order of the entries is
   1 .. 9, 0, *, #. A page keeps its own code for each entry and has a table `pageTilesTable[]` (Channel details: `tilesFM[]`,
   `tilesDMR[]`). A new entry must get a place in the table; a `_Static_assert` on the number of entries reminds of it.
+- `menuDisplayTitleCounter()` draws every title bar, `rxStrip()` / `rxStripFrequency()` (`menuDecoders.c`) the line below it.
+- `valueList()` in `menuTiles.c` makes the list of the values by stepping through them with the code of the page, and puts
+  everything back. So a page must (1) wrap what acts at once (hardware, saving) in `MENU_PAGE_EFFECT()`, and (2) name in
+  `pageState[]` what the knob changes besides `nonVolatileSettings`. Nothing is drawn on the display meanwhile.
 - `rowNames[]` of a page: the short names on the second pages, by entry. `noKnob`: entries the knob does not set. `picks`: entries whose key does what `GREEN` does.
 - `tileNames[]` in `menuDisplayMenuList.c`: short names of menu entries, 6 characters. The full name is below the tiles.
 - `menuTiles.c`, the tables, and the pages Channel details, Contact details, Quickkeys and Themes are after the codec
@@ -55,11 +65,14 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 
 | | upstream main | this branch |
 |---|---|---|
-| Main RAM free | 6120 | 4648 |
-| Flash free below the codec (`0x807537C`) | 16564 | 27012 |
+| Main RAM free | 6120 | 4992 |
+| Flash free below the codec (`0x807537C`) | 16564 | 26436 |
+
+About 930 bytes of the RAM are the history of the RSSI graph, the menu itself needs about 200.
 
 ## Working with the owner
 
+- Tests of the knob: 3 steps up and 3 down for each setting with word values, not for numbers.
 - Short messages, often new ones while the work is running: they are additions, not a restart.
 - "Can you think about ..." asks for a proposal with a picture, not for code.
 - "Feel free" / "yes, all" is a go-ahead: decide the details and say what was decided.
