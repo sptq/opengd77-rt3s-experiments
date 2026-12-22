@@ -415,6 +415,20 @@ static const char *tileHint(int item)
 	return (isSmartItem(item) ? "Knob: change  *: preset" : NULL);
 }
 
+static themeItem_t tileColour(int item, bool onTile)
+{
+	switch (item)
+	{
+		case OPTIONS_MENU_APRS_MODE:
+			return ((aprsSettingsCopy.mode != 0) ? TILE_GOOD : TILE_NEUTRAL);
+		case OPTIONS_MENU_APRS_LOCATION: // GPS chosen, but it is off or missing
+			return (((aprsSettingsCopy.state & APRS_BEACONING_STATE_LOCATION_FROM_GPS) && (SETTINGS_GPS_MODE_GET(nonVolatileSettings) < GPS_MODE_ON)) ?
+					TILE_WARNING : TILE_NEUTRAL);
+		default:
+			return TILE_NEUTRAL;
+	}
+}
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "Mode",   "",                    { OPTIONS_MENU_APRS_MODE, MENU_TILE_END } },
@@ -435,6 +449,7 @@ static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(OPTIONS_MENU_APRS_LOCATION) | MENU_TILE_BIT(OPTIONS_MENU_APRS_DECAY) | MENU_TILE_BIT(OPTIONS_MENU_APRS_COMPRESSED)),
 	.actions = (MENU_TILE_BIT(OPTIONS_MENU_APRS_COMMENT) | MENU_TILE_BIT(OPTIONS_MENU_APRS_REPLIES)),
 	.hint = tileHint

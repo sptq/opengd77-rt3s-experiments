@@ -663,13 +663,6 @@ static listDigits_t listDigitsMode(int menuNum)
 	}
 }
 
-static int8_t listRowNumber = 0; // 0: not set
-
-void menuListSetRowNumber(int number)
-{
-	listRowNumber = (int8_t)number;
-}
-
 void menuListEnableDigits(void)
 {
 	listDigitsMenu = (int8_t)menuSystemGetCurrentMenuNumber();
@@ -1123,19 +1116,14 @@ void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, in
 #if defined(HAS_COLOURS) // 160 pixels: there is room for the number
 	bool listDigits = (((menuDataGlobal.numItems <= LIST_DIGITS_MAX) || (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU)) && (listDigitsMode(menuSystemGetCurrentMenuNumber()) != LIST_DIGITS_NONE));
 
-	if (listDigits || (listRowNumber != 0))
+	if (listDigits)
 	{
-		char num[2] = { "1234567890*#"[((listRowNumber != 0) ? (listRowNumber - 1) : focusedItem) % 12], 0 };
-
-		listRowNumber = 0;
+		char num[2] = { "1234567890*#"[focusedItem % 12], 0 };
 
 		displayThemeApply((focused ? fgItem : THEME_ITEM_FG_DECORATION), bgItem);
 		displayPrintCore(5, (DISPLAY_Y_POS_MENU_ENTRY_HIGHLIGHT + (loopOffset * MENU_ENTRY_HEIGHT) + 4), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, focused);
 		textX = 14;
-		if (listDigits)
-		{
-			menuListEnableDigits();
-		}
+		menuListEnableDigits();
 	}
 #endif
 

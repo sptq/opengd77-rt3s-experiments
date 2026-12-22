@@ -97,6 +97,19 @@ static bool tileItemApplies(int item)
 	return ((item != GENERAL_OPTIONS_APO_WITH_RF) || (nonVolatileSettings.apo != 0));
 }
 
+static themeItem_t tileColour(int item, bool onTile)
+{
+	switch (item)
+	{
+		case GENERAL_CHANNELS_ARE_READ_ONLY: // on: channels can not be saved
+			return (settingsIsOptionBitSet(BIT_CHANNELS_ARE_READ_ONLY) ? TILE_WARNING : TILE_GOOD);
+		case GENERAL_OPTIONS_GPS:
+			return ((SETTINGS_GPS_MODE_GET(nonVolatileSettings) >= GPS_MODE_ON) ? TILE_GOOD : TILE_NEUTRAL);
+		default:
+			return TILE_NEUTRAL;
+	}
+}
+
 static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 {
 	{ "Keys",   "Key long / repeat",   { GENERAL_OPTIONS_MENU_KEYPAD_TIMER_LONG, GENERAL_OPTIONS_MENU_KEYPAD_TIMER_REPEAT, MENU_TILE_END } },
@@ -118,6 +131,7 @@ static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
 	.tiles = pageTilesTable,
 	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(GENERAL_OPTIONS_VOLUME_LOCK) | MENU_TILE_BIT(GENERAL_CHANNELS_ARE_READ_ONLY) | MENU_TILE_BIT(GENERAL_OPTIONS_SAFE_POWER_ON) |
 			MENU_TILE_BIT(GENERAL_OPTIONS_APO_WITH_RF) | MENU_TILE_BIT(GENERAL_OPTIONS_MENU_SATELLITE_MANUAL_AUTO)),
 	.applies = tileItemApplies

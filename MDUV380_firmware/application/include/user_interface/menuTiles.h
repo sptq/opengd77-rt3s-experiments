@@ -19,6 +19,7 @@
 #include <stdbool.h>
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiEmcom.h"
+#include "hardware/HX8353E.h"
 
 #if defined(HAS_EMCOM_UI)
 #define HAS_MENU_TILES
@@ -48,9 +49,19 @@ typedef struct
 	uint32_t          typed;            // bit n: the value of entry n is typed; '#' starts it (done by the page)
 	bool            (*applies)(int item);                          // NULL: all. false: n/a now, no row in a list
 	bool            (*value)(int tile, char *buf, size_t size);    // NULL or false: the value of the first entry
+	themeItem_t     (*colour)(int item, bool onTile);              // NULL: all TILE_NEUTRAL. onTile: for the value on the tile of the item
 	const char     *(*greenKey)(int item);                         // NULL (also as the result): "OK"
 	const char     *(*hint)(int item);                             // NULL (also as the result): the usual one, in the lists
 } menuTiles_t;
+
+// Colours of values. Only for settings with a state that matters: normal or in operation, needs attention, faulty.
+// Receive and transmit values are green and red. A plain value has no colour, n/a is grey
+#define TILE_NEUTRAL    THEME_ITEM_COLOUR_NONE
+#define TILE_GOOD       THEME_ITEM_FG_RSSI_BAR
+#define TILE_WARNING    THEME_ITEM_FG_RSSI_BAR_S9P
+#define TILE_FAULT      THEME_ITEM_FG_ERROR_NOTIFICATION
+#define TILE_RX         THEME_ITEM_FG_RSSI_BAR
+#define TILE_TX         THEME_ITEM_FG_TX_COUNTER
 
 #define MENU_TILE_BIT(item)    (1UL << (item))
 
@@ -71,13 +82,14 @@ const char *menuTilesTitle(const char *pageTitle);  // call it before the title 
 int  menuTilesItem(int loopOffset);                 // as menuGetMenuOffset(), from MENU_START_ITERATION_VALUE to MENU_TILES_LAST_ITERATION
 #define MENU_TILES_LAST_ITERATION   (MENU_START_ITERATION_VALUE + MENU_TILES_MAX - 1)
 void menuTilesFinish(void);                         // bottom bar, before displayRender()
+void menuTilesCursorColours(void);                  // for a cursor in the selected row
 void menuTilesInfo(const char *text);               // the line above the soft keys
 bool menuTilesInList(void);
 void menuTilesSetList(bool list);
 bool menuTilesSelectingItem(void);                  // FUNC_REDRAW of the tiles: another entry has been selected
 void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev));
 
-// called by menuDisplayEntry(): true when the entry has been drawn as a tile
+// called by menuDisplayEntry(): true when the entry has been drawn as a tile, or as a row of the list of a tile
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart);
 // menuSystem.c
 void menuTilesClose(void);     // another menu: no tiles

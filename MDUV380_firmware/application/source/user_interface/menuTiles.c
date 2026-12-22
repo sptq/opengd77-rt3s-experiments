@@ -32,6 +32,7 @@ static bool ownTitle;
 static uint16_t valueHash;               // text of the selected entry: did a key change it?
 static char selectedText[SCREEN_LINE_BUFFER_SIZE + 4];
 static bool selectedHasValue;            // the knob changes it
+static int8_t selectedValueStart;        // of the value in selectedText, 0: none
 
 // Tile 0 .. 11: key, and its place on the screen (row * 4 + column)
 static const char tileKeys[] = "1234567890*#";
@@ -249,6 +250,118 @@ int menuTilesItem(int loopOffset)
 	return ((r < n) ? rows[r] : MENU_OFFSET_AFTER_LAST_ENTRY);
 }
 
+// The selection is grey: green, orange and red are left to the values. The mono and contrast styles
+// do not tell anything by colour, they keep the inverse selection.
+static bool selectionIsInverse(void)
+{
+	return (emcomStyleEnabled() && emcomShapeCues());
+}
+
+// Between the background and the decoration colour of the theme, so it suits day, night and own themes
+static uint16_t selectionGrey(void)
+{
+	uint16_t fg, bg, grey = 0;
+
+	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+	displayGetForegroundAndBackgroundColours(&fg, &bg);
+	fg = __builtin_bswap16(fg);
+	bg = __builtin_bswap16(bg);
+	for (int shift = 0; shift <= 11; shift += ((shift == 0) ? 5 : 6)) // 5, 6, 5 bits
+	{
+		uint16_t mask = ((shift == 5) ? 0x3F : 0x1F);
+
+		grey |= (uint16_t)((((((fg >> shift) & mask) * 2U) + (((bg >> shift) & mask) * 3U)) / 5U) << shift);
+	}
+	return __builtin_bswap16(grey);
+}
+
+void menuTilesCursorColours(void)
+{
+	uint16_t fg, bg;
+
+	if (selectionIsInverse())
+	{
+		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG_MENU_ITEM_SELECTED);
+		return;
+	}
+	bg = selectionGrey();
+	displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
+	displayGetForegroundAndBackgroundColours(&fg, &(uint16_t){ 0 });
+	displaySetForegroundAndBackgroundColours(fg, bg);
+}
+
+static void drawBackground(int16_t x, int16_t y, int16_t w, int16_t h, bool selected)
+{
+	if (selected == false)
+	{
+		return;
+	}
+	if (selectionIsInverse())
+	{
+		displayThemeApply(THEME_ITEM_BG_MENU_ITEM_SELECTED, THEME_ITEM_BG);
+		displayFillRect(x, y, w, h, false);
+		return;
+	}
+	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG); // light edge
+	displayFillRect(x, y, w, h, false);
+	uint16_t grey = selectionGrey();
+	displaySetForegroundAndBackgroundColours(grey, grey);
+	displayFillRect((x + 1), (y + 1), (w - 2), (h - 2), false);
+}
+
+static void drawText(int16_t x, int16_t y, const char *text, ucFont_t font, themeItem_t colour, bool selected)
+{
+	displayThemeApply(colour, THEME_ITEM_BG);
+	displayPrintCore(x, y, text, font, TEXT_ALIGN_LEFT, (selected && selectionIsInverse()));
+}
+
+static themeItem_t valueColour(int item, bool onTile, const char *value, themeItem_t neutral)
+{
+	themeItem_t colour = ((layout->colour != NULL) ? layout->colour(item, onTile) : TILE_NEUTRAL);
+
+	if (strcmp(value, currentLanguage->n_a) == 0)
+	{
+		return THEME_ITEM_FG_DECORATION;
+	}
+	return (((colour != TILE_NEUTRAL) && (selectionIsInverse() == false)) ? colour : neutral);
+}
+
+// Row of a list: number, name on the left, value on the right
+static void drawRow(int loopOffset, int item, const char *entryText, int32_t optStart)
+{
+	uint8_t rows[MENU_TILE_ROWS_MAX];
+	int16_t y = (DISPLAY_Y_POS_MENU_ENTRY_HIGHLIGHT + (loopOffset * MENU_ENTRY_HEIGHT));
+	bool selected = (item == menuDataGlobal.currentItemIndex);
+
+	drawBackground(0, y, DISPLAY_SIZE_X, MENU_ENTRY_HEIGHT, selected);
+
+	if (getRows(tileOf(item), rows) <= 1)
+	{
+		drawText(DISPLAY_X_POS_MENU_TEXT_OFFSET, y, entryText, FONT_SIZE_3, THEME_ITEM_FG_MENU_ITEM, selected); // typed: menuUpdateCursor() counts from here
+	}
+	else
+	{
+		char num[2] = { menuTilesKey(loopOffset + ROWS_ABOVE), 0 };
+		char label[SCREEN_LINE_BUFFER_SIZE];
+
+		drawText(5, (y + 4), num, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
+		snprintf(label, sizeof(label), "%s", entryText);
+		if ((optStart > 0) && (optStart < SCREEN_LINE_BUFFER_SIZE))
+		{
+			const char *value = (entryText + optStart);
+
+			label[optStart - 1] = 0; // without the ':'
+			while (*value == ' ')
+			{
+				value++;
+			}
+			drawText((DISPLAY_SIZE_X - 4 - ((int16_t)strlen(value) * 8)), y, value, FONT_SIZE_3, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), selected);
+		}
+		drawText(14, y, label, FONT_SIZE_3, THEME_ITEM_FG_MENU_ITEM, selected);
+	}
+	displayThemeResetToDefault();
+}
+
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart)
 {
 	char value[SCREEN_LINE_BUFFER_SIZE + 1];
@@ -267,17 +380,13 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 		}
 		snprintf(selectedText, sizeof(selectedText), "%s", entryText);
 		selectedHasValue = ((optStart > 0) || isItem(layout->toggles, item));
+		selectedValueStart = (int8_t)((optStart > 0) ? optStart : 0);
 	}
 
 	if (listView)
 	{
-		uint8_t rows[MENU_TILE_ROWS_MAX];
-
-		if (getRows(tileOf(item), rows) > 1)
-		{
-			menuListSetRowNumber(loopOffset + ROWS_ABOVE + 1);
-		}
-		return false;
+		drawRow(loopOffset, item, entryText, optStart);
+		return true;
 	}
 
 	int k = (loopOffset - MENU_START_ITERATION_VALUE);
@@ -305,13 +414,15 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 	}
 	value[TILE_CHARS] = 0;
 
-	displayThemeApply((selected ? THEME_ITEM_BG_MENU_ITEM_SELECTED : THEME_ITEM_BG_HEADER_TEXT), THEME_ITEM_BG);
-	displayFillRect(x, y, TILE_W, TILE_H, false);
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-	displayPrintCore((x + 2), (y + 1), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
-	displayPrintCore((x + ((TILE_W - ((int16_t)strlen(tile->name) * 6)) / 2)), (y + 9), tile->name, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
-	displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
-	displayPrintCore((x + ((TILE_W - ((int16_t)strlen(value) * 6)) / 2)), (y + 18), value, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, selected);
+	drawBackground(x, y, TILE_W, TILE_H, selected);
+	if (selected == false)
+	{
+		displayThemeApply(THEME_ITEM_BG_HEADER_TEXT, THEME_ITEM_BG);
+		displayFillRect(x, y, TILE_W, TILE_H, false);
+	}
+	drawText((x + 2), (y + 1), num, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
+	drawText((x + ((TILE_W - ((int16_t)strlen(tile->name) * 6)) / 2)), (y + 9), tile->name, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
+	drawText((x + ((TILE_W - ((int16_t)strlen(value) * 6)) / 2)), (y + 18), value, FONT_SIZE_1_BOLD, valueColour(item, true, value, THEME_ITEM_FG_MENU_ITEM), selected);
 	displayThemeResetToDefault();
 	return true;
 }
@@ -337,7 +448,20 @@ void menuTilesFinish(void)
 
 	if (listView == false)
 	{
-		menuTilesInfo((layout->tiles[tile].text[0] != 0) ? layout->tiles[tile].text : selectedText);
+		if (layout->tiles[tile].text[0] != 0)
+		{
+			menuTilesInfo(layout->tiles[tile].text);
+		}
+		else
+		{
+			menuTilesInfo(selectedText);
+			if (selectedValueStart > 0) // again, in its colour
+			{
+				const char *value = &selectedText[selectedValueStart];
+
+				drawText((4 + (selectedValueStart * 8)), TILE_INFO_Y, value, FONT_SIZE_3, valueColour(item, false, value, THEME_ITEM_FG_MENU_ITEM), false);
+			}
+		}
 		if (isSingle(tile) && selectedHasValue && (isItem(layout->actions, item) == false))
 		{
 			displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);

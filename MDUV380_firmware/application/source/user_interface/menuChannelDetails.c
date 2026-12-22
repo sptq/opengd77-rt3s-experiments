@@ -202,7 +202,11 @@ static void updateCursor(bool moved)
 #endif
 	)
 	{
+#if defined(HAS_MENU_TILES)
+		menuTilesCursorColours();
+#else
 		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG_MENU_ITEM_SELECTED);
+#endif
 
 		switch (menuDataGlobal.currentItemIndex)
 		{
@@ -1026,12 +1030,54 @@ static bool tileValue(int tile, char *buf, size_t size)
 			}
 			return true;
 
+		case 9:
+			if (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY)) // more important than the time-out
+			{
+				snprintf(buf, size, "RxOnly");
+				return true;
+			}
+			return false;
+
 		case 11:
 			snprintf(buf, size, "...");
 			return true;
 
 		default:
 			return false;
+	}
+}
+
+static themeItem_t tileColour(int item, bool onTile)
+{
+	switch (item)
+	{
+		case CH_DETAILS_RXFREQ:
+			return TILE_RX;
+		case CH_DETAILS_TXFREQ:
+			return TILE_TX;
+		case CH_DETAILS_RXCSS: // its tile shows the Tx tone, if there is one
+			if (onTile && (TxCSSType != CSS_TYPE_NONE))
+			{
+				return TILE_TX;
+			}
+			return ((RxCSSType != CSS_TYPE_NONE) ? TILE_RX : TILE_NEUTRAL);
+		case CH_DETAILS_TXCSS:
+			return ((TxCSSType != CSS_TYPE_NONE) ? TILE_TX : TILE_NEUTRAL);
+		case CH_DETAILS_TOT:
+			return ((onTile && codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY)) ? TILE_WARNING : TILE_NEUTRAL);
+		case CH_DETAILS_RXONLY: // no transmission
+			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) ? TILE_WARNING : TILE_GOOD);
+		case CH_DETAILS_VOX: // transmits by itself
+			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_VOX) ? TILE_WARNING : TILE_GOOD);
+		case CH_DETAILS_ZONE_SKIP:
+			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ZONE_SKIP) ||
+					(onTile && codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ALL_SKIP))) ? TILE_WARNING : TILE_GOOD);
+		case CH_DETAILS_ALL_SKIP:
+			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ALL_SKIP) ? TILE_WARNING : TILE_GOOD);
+		case CH_DETAILS_APRS_CONFIG: // set, but not in the codeplug
+			return (((tmpChannel.aprsConfigIndex != 0) && (hasAprsConfig == false)) ? TILE_FAULT : TILE_NEUTRAL);
+		default:
+			return TILE_NEUTRAL;
 	}
 }
 
@@ -1048,6 +1094,7 @@ static const char *tileHint(int item)
 	.typed = CHANNEL_TYPED, \
 	.applies = tileItemApplies, \
 	.value = tileValue, \
+	.colour = tileColour, \
 	.hint = tileHint \
 }
 #define CHANNEL_TOGGLES (MENU_TILE_BIT(CH_DETAILS_MODE) | MENU_TILE_BIT(CH_DETAILS_DMR_TS) | MENU_TILE_BIT(CH_DETAILS_BANDWIDTH) | \

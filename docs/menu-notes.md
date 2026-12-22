@@ -18,6 +18,9 @@ else: other feature branches of this fork play no part in it, are not merged int
 - **Settings pages are tiles too**, with name and value: number key or arrows select, the knob changes the value.
   A setting with two values switches at once with its key; others are only selected. Related settings share a tile that
   opens a short list. Entries that do not apply (FM / DMR) are not shown.
+- **Colours tell something, never decorate.** Settings pages: the selection is grey, the main menu and its groups keep green.
+  Values: green = good, default; orange = warning; red = faulty. Rx is green, Tx is red. Only settings with a state that
+  matters get a colour (then always, also in the good state); plain values are white, n/a is grey.
 - **Every list with up to 10 entries** shows row numbers, and the number key opens the row. Longer lists have no numbers.
 - **Stored quickkeys keep working.** Do not change existing values of `enum MENU_SCREENS` (IDs up to 31 are stored),
   of `quickkeyAction_t`, or the entry positions in the option lists and `CH_DETAILS_*`. New values go at the end.
@@ -25,6 +28,7 @@ else: other feature branches of this fork play no part in it, are not merged int
 
 ## How it is built
 
+- `tileColour()` of a page: the colour of each value (`TILE_GOOD`, `TILE_WARNING`, `TILE_FAULT`, `TILE_RX`, `TILE_TX`).
 - `mainMenuItems[]` and `group...Items[]` in `menuSystem.c`: the entries of each menu.
 - `menuTiles.c` / `.h`: geometry, soft keys, and the engine of the settings pages. The order of the entries is
   1 .. 9, 0, *, #. A page keeps its own code for each entry and has a table `pageTilesTable[]` (Channel details: `tilesFM[]`,
@@ -42,7 +46,7 @@ else: other feature branches of this fork play no part in it, are not merged int
 | | upstream main | this branch |
 |---|---|---|
 | Main RAM free | 6120 | 5976 |
-| Flash free below the codec (`0x807537C`) | 16564 | 12740 |
+| Flash free below the codec (`0x807537C`) | 16564 | 12380 |
 
 ## Working with the owner
 
@@ -55,7 +59,7 @@ else: other feature branches of this fork play no part in it, are not merged int
 ## Assumptions, not confirmed by the owner
 
 - Signal as a quick menu, and RSSI on `0` of the main menu, were chosen by the AI.
-- The grouping of the settings pages is the AI's.
+- The grouping of the settings pages, and which settings get a warning colour, are the AI's.
 - The short names and the icons of Waypoints and Sked are the AI's choice.
 - He has no GPS. Nothing here has been tried on the radio yet; the menus were run in an ARM emulator (Unicorn) key by key.
 
