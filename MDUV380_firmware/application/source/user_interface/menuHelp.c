@@ -98,7 +98,7 @@ static const char *const display[] =
 static const char *const aprs[] =
 {
 	"When to send your position. Manual: with a key. PTT: with each transmission. Auto: at intervals. Smart: by speed and turns.",
-	"Power for the beacons. Master: as set for the radio.",
+	"Power for the beacons. Main: as set for the radio.",
 	"Position from the channel, the radio or the GPS.",
 	"First interval of the automatic beacons.",
 	"On: the interval gets longer while you do not move.",
@@ -123,8 +123,8 @@ static const char *const aprs[] =
 static const char *const channel[] =
 {
 	"Name of the channel, up to 16 letters.",
-	"Receive frequency. The knob moves Tx along. # on the second page types it.",
-	"Transmit frequency. The knob sets the usual repeater shifts.",
+	"Receive frequency. The knob changes only Rx, by one step. Second page, #: type it.",
+	"Transmit frequency. The knob changes only Tx, by one step. Second page, #: type it.",
 	"FM or DMR.",
 	"If the channel has a position, for the distance.",
 	"Latitude of the station.",
@@ -139,18 +139,19 @@ static const char *const channel[] =
 	"25 kHz: normal FM. 12.5 kHz: narrow FM, for a tight channel grid.",
 	"Step of the knob for the frequency.",
 	"Time-out: ends a transmission after this time.",
-	"Yes: this channel never transmits.",
-	"Yes: left out when you scan the zone.",
-	"Yes: left out when you scan all channels.",
+	"Rx only. Yes: this channel never transmits.",
+	"Zone skip. Yes: left out when you scan the zone.",
+	"All skip. Yes: left out when you scan all channels.",
 	"Transmits when you talk, without PTT.",
-	"Power on this channel. Master: as set for the radio.",
-	"Squelch on this channel. Master: as set for the radio.",
+	"Power on this channel. Main: as set for the radio.",
+	"Squelch on this channel. Main: as set for the radio.",
 	"Beeps on this channel.",
 	"Battery saving on this channel.",
 	"Talker alias: sends your call or position on time slot 1.",
 	"Talker alias: sends your call or position on time slot 2.",
 	"APRS config of the codeplug for this channel.",
 	"DMR direct, without a repeater, also with two frequencies.",
+	"Sets Tx to a usual repeater shift from Rx. 0: the same frequency.",
 };
 
 static const char *const channelQuick[] =
