@@ -265,12 +265,12 @@ static bool selectionIsInverse(void)
 	return (emcomStyleEnabled() && emcomShapeCues());
 }
 
-// Between the background and the decoration colour of the theme, so it suits day, night and own themes
-static uint16_t selectionGrey(void)
+// Between the background and a colour of the theme (tenths of it), so it suits day, night and own themes
+static uint16_t greyOf(themeItem_t colour, uint32_t tenths)
 {
 	uint16_t fg, bg, grey = 0;
 
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+	displayThemeApply(colour, THEME_ITEM_BG);
 	displayGetForegroundAndBackgroundColours(&fg, &bg);
 	fg = __builtin_bswap16(fg);
 	bg = __builtin_bswap16(bg);
@@ -278,9 +278,14 @@ static uint16_t selectionGrey(void)
 	{
 		uint16_t mask = ((shift == 5) ? 0x3F : 0x1F);
 
-		grey |= (uint16_t)((((((fg >> shift) & mask) * 2U) + (((bg >> shift) & mask) * 3U)) / 5U) << shift);
+		grey |= (uint16_t)((((((fg >> shift) & mask) * tenths) + (((bg >> shift) & mask) * (10U - tenths))) / 10U) << shift);
 	}
 	return __builtin_bswap16(grey);
+}
+
+static uint16_t selectionGrey(void)
+{
+	return greyOf(THEME_ITEM_FG_DECORATION, 4);
 }
 
 void menuTilesCursorColours(void)
@@ -435,8 +440,25 @@ bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t
 		displayThemeApply(THEME_ITEM_BG_HEADER_TEXT, THEME_ITEM_BG);
 		displayFillRect(x, y, TILE_W, TILE_H, false);
 	}
-	drawText((x + 2), (y + 1), num, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
-	drawText((x + ((TILE_W - ((int16_t)strlen(name) * 6)) / 2)), (y + 9), name, FONT_SIZE_1, (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION), selected);
+
+	// number green, name light grey, value white or in its colour
+	int16_t nameX = (x + ((TILE_W - ((int16_t)strlen(name) * 6)) / 2));
+
+	if (selectionIsInverse())
+	{
+		themeItem_t colour = (selected ? THEME_ITEM_FG_MENU_ITEM : THEME_ITEM_FG_DECORATION);
+
+		drawText((x + 2), (y + 1), num, FONT_SIZE_1, colour, selected);
+		drawText(nameX, (y + 9), name, FONT_SIZE_1, colour, selected);
+	}
+	else
+	{
+		uint16_t grey = greyOf(THEME_ITEM_FG_MENU_ITEM, 7);
+
+		drawText((x + 2), (y + 1), num, FONT_SIZE_1, TILE_GOOD, false);
+		displaySetForegroundAndBackgroundColours(grey, grey);
+		displayPrintCore(nameX, (y + 9), name, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+	}
 	drawText((x + ((TILE_W - ((int16_t)strlen(value) * 6)) / 2)), (y + 18), value, FONT_SIZE_1_BOLD, valueColour(item, (listView == false), value, THEME_ITEM_FG_MENU_ITEM), selected);
 	displayThemeResetToDefault();
 	return true;
