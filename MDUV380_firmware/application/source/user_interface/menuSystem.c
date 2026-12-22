@@ -766,6 +766,9 @@ static const menuItemNewData_t groupLocationItems[] =
 #endif
 	{ 286, MENU_POSITION        },// stringOffset 286 = .position field (fork)
 	{ 173, MENU_SATELLITE       },
+#if defined(HAS_GPS)
+	{ MENU_STRING_WAYPOINTS, MENU_WAYPOINTS },
+#endif
 };
 
 const menuItemsList_t menuDataGroupLocation =
@@ -778,6 +781,7 @@ static const menuItemNewData_t groupEmergencyItems[] =
 {
 	{ 285, MENU_PACE            },// stringOffset 285 = .pace field (fork)
 	{ MENU_STRING_NET_CONTROL, MENU_NET_CONTROL },
+	{ MENU_STRING_SKED,        MENU_SKED        },
 };
 
 const menuItemsList_t menuDataGroupEmergency =
@@ -855,6 +859,10 @@ const char *menuItemName(const menuItemNewData_t *item)
 			return "DMR SMS";
 		case MENU_STRING_SSTV_PICTURES:
 			return "SSTV pictures";
+		case MENU_STRING_WAYPOINTS:
+			return "Waypoints";
+		case MENU_STRING_SKED:
+			return "Sked";
 		case MENU_STRING_GROUP_SIGNAL:
 			return "Signal";
 		case MENU_STRING_GROUP_DATA:

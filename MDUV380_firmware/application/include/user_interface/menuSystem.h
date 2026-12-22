@@ -176,6 +176,8 @@ typedef struct
 #define MENU_STRING_DECODERS      (-3)
 #define MENU_STRING_DMR_SMS       (-4)
 #define MENU_STRING_SSTV_PICTURES (-5)
+#define MENU_STRING_WAYPOINTS       (-15)
+#define MENU_STRING_SKED            (-16)
 #define MENU_STRING_GROUP_SIGNAL    (-6)
 #define MENU_STRING_GROUP_DATA      (-7)
 #define MENU_STRING_GROUP_LOCATION  (-8)

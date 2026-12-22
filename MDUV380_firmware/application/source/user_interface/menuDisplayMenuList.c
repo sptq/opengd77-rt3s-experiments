@@ -155,6 +155,8 @@ static uiIcon_t menuIcon(const menuItemNewData_t *item)
 		case MENU_NET_CONTROL:        return UI_ICON_NET;
 		case MENU_DECODERS:           return UI_ICON_DTMF;
 		case MENU_DMR_SMS:            return UI_ICON_MAIL;
+		case MENU_WAYPOINTS:          return UI_ICON_WAYPOINTS;
+		case MENU_SKED:               return UI_ICON_SKED;
 		case MENU_GROUP_SIGNAL:       return UI_ICON_SIGNAL;
 		case MENU_GROUP_DATA:         return UI_ICON_DATA;
 		case MENU_GROUP_LOCATION:     return UI_ICON_LOCATION;
@@ -238,6 +240,7 @@ static const tileName_t tileNames[] =
 	{ MENU_PACE,              "PACE"     },
 	{ MENU_RADIO_CHECK,       "RadioChk" },
 	{ MENU_NET_CONTROL,       "Net ctrl" },
+	{ MENU_WAYPOINTS,         "Waypts"   },
 	{ MENU_GROUP_EMERGENCY,   "Emerg."   },
 #endif
 };
