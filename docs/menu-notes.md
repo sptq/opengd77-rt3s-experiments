@@ -51,7 +51,9 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 ## How it is built
 
 - `tileColour()` of a page: the colour of each value (`TILE_GOOD`, `TILE_WARNING`, `TILE_FAULT`).
-- `mainMenuItems[]` and `group...Items[]` in `menuSystem.c`: the entries of each menu.
+- `mainMenuItems[]` and `group...Items[]` in `menuSystem.c`: the entries of each menu. Zones and contacts are one menu, RSSI is only
+  under Signal (asked for: redundant). The last two entries of the main menu are on `*` and `#`, keys without an entry stay empty:
+  `menuEntryPlace()` / `menuEntryAt()`.
 - `menuTiles.c` / `.h`: geometry, soft keys, and the engine of the settings pages. The order of the entries is
   1 .. 9, 0, *, #. A page keeps its own code for each entry and has a table `pageTilesTable[]` (Channel details: `tilesFM[]`,
   `tilesDMR[]`). A new entry must get a place in the table; a `_Static_assert` on the number of entries reminds of it.
@@ -78,7 +80,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 | | upstream main | this branch |
 |---|---|---|
 | Main RAM free | 6120 | 4976 |
-| Flash free below the codec (`0x807537C`) | 16564 | 27036 |
+| Flash free below the codec (`0x807537C`) | 16564 | 26892 |
 
 About 930 bytes of the RAM are the history of the RSSI graph, the menu itself needs about 200.
 
@@ -95,7 +97,7 @@ About 930 bytes of the RAM are the history of the RSSI graph, the menu itself ne
 
 ## Assumptions, not confirmed by the owner
 
-- Signal as a quick menu, and RSSI on `0` of the main menu, were chosen by the AI.
+- Signal as a quick menu, the order of the main menu, and the tile name *Lists* for Zones & contacts were chosen by the AI.
 - The grouping of the settings pages, and which settings get a warning colour, are the AI's.
 - The short names and the icons of Waypoints and Sked are the AI's choice.
 - He has no GPS. Nothing here has been tried on the radio yet; the menus were run in an ARM emulator (Unicorn) key by key.
