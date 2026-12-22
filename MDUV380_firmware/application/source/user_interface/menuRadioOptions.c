@@ -29,6 +29,7 @@
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "interfaces/wdog.h"
 #include "utils.h"
 #include "functions/rxPowerSaving.h"
@@ -77,6 +78,58 @@ static bool isBandSquelchLocked(int item)
 #endif
 }
 
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+static bool tileItemApplies(int item)
+{
+	return (isBandSquelchLocked(item) == false);
+}
+
+#if defined(PLATFORM_MDUV380) && !defined(PLATFORM_VARIANT_UV380_PLUS_10W)
+#define RADIO_TILE_10W    MENU_TILE_BIT(RADIO_OPTIONS_MENU_FORCE_10W)
+#else
+#define RADIO_TILE_10W    0
+#endif
+
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "TXlock", "",                    { RADIO_OPTIONS_TX_INHIBIT, MENU_TILE_END } },
+	{ "Limits", "",                    { RADIO_OPTIONS_MENU_TX_FREQ_LIMITS, MENU_TILE_END } },
+	{ "PTT",    "",                    { RADIO_OPTIONS_MENU_PTT_TOGGLE, MENU_TILE_END } },
+#if defined(PLATFORM_MDUV380) && !defined(PLATFORM_VARIANT_UV380_PLUS_10W)
+	{ "Power",  "User power / 5-10 W", { RADIO_OPTIONS_MENU_USER_POWER, RADIO_OPTIONS_MENU_FORCE_10W, MENU_TILE_END } },
+#else
+	{ "Power",  "", { RADIO_OPTIONS_MENU_USER_POWER, MENU_TILE_END } },
+#endif
+	{ "Scan",   "Mode delay time",     { RADIO_OPTIONS_MENU_SCAN_MODE, RADIO_OPTIONS_MENU_SCAN_DELAY, RADIO_OPTIONS_MENU_SCAN_STEP_TIME, RADIO_OPTIONS_MENU_SCAN_ON_BOOT, MENU_TILE_END } },
+#if !defined(PLATFORM_MD380)
+	{ "SQL",    "Global / per band",   { RADIO_OPTIONS_MENU_GLOBAL_SQUELCH, RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_VHF, RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_220MHz, RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_UHF, MENU_TILE_END } },
+#else
+	{ "SQL",    "Global / per band",   { RADIO_OPTIONS_MENU_GLOBAL_SQUELCH, RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_VHF, RADIO_OPTIONS_MENU_SQUELCH_DEFAULT_UHF, MENU_TILE_END } },
+#endif
+	{ "DMRflt", "",                    { RADIO_OPTIONS_MENU_DMR_MONITOR_CAPTURE_TIMEOUT, MENU_TILE_END } },
+	{ "DMRcrc", "",                    { RADIO_OPTIONS_MENU_DMR_CRC, MENU_TILE_END } },
+	{ "PrivC.", "",                    { RADIO_OPTIONS_MENU_PRIVATE_CALLS, MENU_TILE_END } },
+};
+_Static_assert(NUM_RADIO_OPTIONS_MENU_ITEMS == (14
+#if defined(PLATFORM_MDUV380) && !defined(PLATFORM_VARIANT_UV380_PLUS_10W)
+		+ 1
+#endif
+#if !defined(PLATFORM_MD380)
+		+ 1
+#endif
+		), "a new entry needs a place in pageTilesTable");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	.tiles = pageTilesTable,
+	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.toggles = (MENU_TILE_BIT(RADIO_OPTIONS_TX_INHIBIT) | MENU_TILE_BIT(RADIO_OPTIONS_MENU_PTT_TOGGLE) | RADIO_TILE_10W |
+			MENU_TILE_BIT(RADIO_OPTIONS_MENU_SCAN_ON_BOOT) | MENU_TILE_BIT(RADIO_OPTIONS_MENU_GLOBAL_SQUELCH) | MENU_TILE_BIT(RADIO_OPTIONS_MENU_DMR_CRC)),
+	.applies = tileItemApplies
+};
+#endif
+
 menuStatus_t menuRadioOptions(uiEvent_t *ev, bool isFirstRun)
 {
 	if (isFirstRun)
@@ -100,6 +153,7 @@ menuStatus_t menuRadioOptions(uiEvent_t *ev, bool isFirstRun)
 
 		menuSystemRegisterExitCallback(exitCallback, NULL);
 
+		MENU_PAGE_OPEN(&pageTiles);
 		updateScreen(true);
 		return (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
 	}
@@ -109,7 +163,7 @@ menuStatus_t menuRadioOptions(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent || (menuDataGlobal.menuOptionsTimeout > 0))
 		{
-			handleEvent(ev);
+			MENU_PAGE_EVENT(ev, handleEvent);
 		}
 	}
 	return menuOptionsExitCode;
@@ -126,13 +180,13 @@ static void updateScreen(bool isFirstRun)
 	const char *rightSideUnitsStr;
 
 	displayClearBuf();
-	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, currentLanguage->radio_options);
+	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->radio_options));
 
-	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 	{
 		if ((settingOption == false) || (i == 0))
 		{
-			mNum = menuGetMenuOffset(NUM_RADIO_OPTIONS_MENU_ITEMS, i);
+			mNum = MENU_PAGE_ITEM(NUM_RADIO_OPTIONS_MENU_ITEMS, i);
 			if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 			{
 				continue;
@@ -260,7 +314,7 @@ static void updateScreen(bool isFirstRun)
 
 			snprintf(buf, SCREEN_LINE_BUFFER_SIZE, "%s:%s", leftSide, (rightSideVar[0] ? rightSideVar : (rightSideConst ? rightSideConst : "")));
 
-			if (i == 0)
+			if (mNum == menuDataGlobal.currentItemIndex)
 			{
 				bool wasPlaying = voicePromptsIsPlaying();
 
@@ -320,6 +374,7 @@ static void updateScreen(bool isFirstRun)
 		}
 	}
 
+	MENU_PAGE_FINISH();
 	displayRender();
 }
 

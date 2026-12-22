@@ -38,6 +38,7 @@
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 
 #define DMR_RX_AGC_MAX DMR_RX_AGC_SETTING_COUNT
 #if defined(PLATFORM_GD77) || defined(PLATFORM_GD77S) || defined(PLATFORM_DM1801) || defined(PLATFORM_DM1801A) || defined(PLATFORM_RD5R)
@@ -79,6 +80,46 @@ enum
 	NUM_SOUND_MENU_ITEMS
 };
 
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+static bool tileItemApplies(int item)
+{
+	switch (item)
+	{
+		case OPTIONS_MENU_RX_TALKER_BEGIN_BEEP:
+			return ((nonVolatileSettings.audioPromptMode != AUDIO_PROMPT_MODE_SILENT) && ((nonVolatileSettings.beepOptions & BEEP_RX_TALKER) != 0));
+		case OPTIONS_VOX_TAIL:
+			return (nonVolatileSettings.voxThreshold != 0);
+		default:
+			return true;
+	}
+}
+
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "Prompt", "",                    { OPTIONS_AUDIO_PROMPT_MODE, MENU_TILE_END } },
+	{ "Beep",   "",                    { OPTIONS_MENU_BEEP_VOLUME, MENU_TILE_END } },
+	{ "TOTbp",  "",                    { OPTIONS_MENU_TIMEOUT_BEEP, MENU_TILE_END } },
+	{ "DMRbp",  "",                    { OPTIONS_MENU_DMR_BEEP, MENU_TILE_END } },
+	{ "RXbp",   "",                    { OPTIONS_MENU_RX_BEEP, MENU_TILE_END } },
+	{ "Talker", "",                    { OPTIONS_MENU_RX_TALKER_BEGIN_BEEP, MENU_TILE_END } },
+	{ "MicDMR", "",                    { OPTIONS_MIC_GAIN_DMR, MENU_TILE_END } },
+	{ "MicFM",  "",                    { OPTIONS_MIC_GAIN_FM, MENU_TILE_END } },
+	{ "RX AGC", "",                    { OPTIONS_AUDIO_DMR_RX_AGC, MENU_TILE_END } },
+	{ "VOXtl",  "",                    { OPTIONS_VOX_TAIL, MENU_TILE_END } },
+	{ "VOX",    "",                    { OPTIONS_VOX_THRESHOLD, MENU_TILE_END } },
+};
+_Static_assert(NUM_SOUND_MENU_ITEMS == 11, "a new entry needs a place in pageTilesTable");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	.tiles = pageTilesTable,
+	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.toggles = (MENU_TILE_BIT(OPTIONS_MENU_RX_TALKER_BEGIN_BEEP)),
+	.applies = tileItemApplies
+};
+#endif
+
 menuStatus_t menuSoundOptions(uiEvent_t *ev, bool isFirstRun)
 {
 	if (isFirstRun)
@@ -102,6 +143,7 @@ menuStatus_t menuSoundOptions(uiEvent_t *ev, bool isFirstRun)
 
 		menuSystemRegisterExitCallback(exitCallback, NULL);
 
+		MENU_PAGE_OPEN(&pageTiles);
 		updateScreen(isFirstRun);
 		return (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
 	}
@@ -111,7 +153,7 @@ menuStatus_t menuSoundOptions(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent || (menuDataGlobal.menuOptionsTimeout > 0))
 		{
-			handleEvent(ev);
+			MENU_PAGE_EVENT(ev, handleEvent);
 		}
 	}
 	return menuSoundExitCode;
@@ -129,13 +171,13 @@ static void updateScreen(bool isFirstRun)
 	const char *rightSideUnitsStr;
 
 	displayClearBuf();
-	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, currentLanguage->sound_options);
+	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->sound_options));
 
-	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 	{
 		if ((settingOption == false) || (i == 0))
 		{
-			mNum = menuGetMenuOffset(NUM_SOUND_MENU_ITEMS, i);
+			mNum = MENU_PAGE_ITEM(NUM_SOUND_MENU_ITEMS, i);
 			if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 			{
 				continue;
@@ -282,7 +324,7 @@ static void updateScreen(bool isFirstRun)
 
 			snprintf(buf, SCREEN_LINE_BUFFER_SIZE, "%s:%s", leftSide, (rightSideVar[0] ? rightSideVar : (rightSideConst ? rightSideConst : "")));
 
-			if (i == 0)
+			if (mNum == menuDataGlobal.currentItemIndex)
 			{
 				bool wasPlaying = voicePromptsIsPlaying();
 
@@ -342,6 +384,7 @@ static void updateScreen(bool isFirstRun)
 		}
 	}
 
+	MENU_PAGE_FINISH();
 	displayRender();
 }
 

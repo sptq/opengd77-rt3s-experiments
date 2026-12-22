@@ -178,6 +178,8 @@ typedef struct
 #define MENU_STRING_SSTV_PICTURES (-5)
 #define MENU_STRING_WAYPOINTS       (-15)
 #define MENU_STRING_SKED            (-16)
+#define MENU_STRING_KEYPAD_LOCK     (-17) // no menu (menuNum -1): done by menuDisplayMenuList.c
+#define MENU_STRING_PTT_LOCK        (-18)
 #define MENU_STRING_GROUP_SIGNAL    (-6)
 #define MENU_STRING_GROUP_DATA      (-7)
 #define MENU_STRING_GROUP_LOCATION  (-8)
@@ -190,6 +192,7 @@ const char *menuItemName(const menuItemNewData_t *item);  // NULL: no name
 void menuItemNamePrompt(const menuItemNewData_t *item);   // voice prompt of the name
 
 void menuDisplayTitle(const char *title);
+void menuListSetRowNumber(int number); // Fork: the next menuDisplayEntry() shows this number (menuTiles.c)
 void menuListEnableDigits(void); // Fork: a list that draws its own rows, numbered from 1: the digits select them
 void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, int32_t optStart, themeItem_t fgItem, themeItem_t fgOptItem, themeItem_t bgItem);
 

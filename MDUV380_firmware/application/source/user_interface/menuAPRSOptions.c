@@ -41,6 +41,7 @@
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "user_interface/uiTextEdit.h"
 #include "functions/aprsText.h"
 #include "functions/fieldData.h"
@@ -402,6 +403,44 @@ static uint8_t getDecValue(uiEvent_t *ev, uint8_t value, uint8_t mStep, uint8_t 
 	return (uint8_t) SAFE_MAX(((int16_t)min), (BUTTONCHECK_DOWN(ev, BUTTON_SK2) ? (v - mStep) : (v - 1)));
 }
 
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+static bool isSmartItem(int item)
+{
+	return ((item >= OPTIONS_MENU_APRS_SLOW_RATE) && (item <= OPTIONS_MENU_APRS_TURN_TIME));
+}
+
+static const char *tileHint(int item)
+{
+	return (isSmartItem(item) ? "Knob: change  *: preset" : NULL);
+}
+
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "Mode",   "",                    { OPTIONS_MENU_APRS_MODE, MENU_TILE_END } },
+	{ "Power",  "",                    { OPTIONS_MENU_APRS_POWER, MENU_TILE_END } },
+	{ "Pos.",   "",                    { OPTIONS_MENU_APRS_LOCATION, MENU_TILE_END } },
+	{ "Interv", "",                    { OPTIONS_MENU_APRS_INITIAL_INTERVAL, MENU_TILE_END } },
+	{ "Decay",  "",                    { OPTIONS_MENU_APRS_DECAY, MENU_TILE_END } },
+	{ "Compr.", "",                    { OPTIONS_MENU_APRS_COMPRESSED, MENU_TILE_END } },
+	{ "Speed",  "Smart: rate speed",   { OPTIONS_MENU_APRS_SLOW_RATE, OPTIONS_MENU_APRS_FAST_RATE, OPTIONS_MENU_APRS_LOW_SPEED, OPTIONS_MENU_APRS_HIGH_SPEED, MENU_TILE_END } },
+	{ "Turn",   "Smart: turn",         { OPTIONS_MENU_APRS_TURN_ANGLE, OPTIONS_MENU_APRS_TURN_SLOPE, OPTIONS_MENU_APRS_TURN_TIME, MENU_TILE_END } },
+	{ "Global", "",                    { OPTIONS_MENU_APRS_GLOBAL_CONFIG, MENU_TILE_END } },
+	{ "Reply",  "",                    { OPTIONS_MENU_APRS_REPLIES, MENU_TILE_END } },
+	{ "Text",   "",                    { OPTIONS_MENU_APRS_COMMENT, MENU_TILE_END } },
+};
+_Static_assert(NUM_APRS_MENU_ITEMS == 16, "a new entry needs a place in pageTilesTable");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	.tiles = pageTilesTable,
+	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.toggles = (MENU_TILE_BIT(OPTIONS_MENU_APRS_LOCATION) | MENU_TILE_BIT(OPTIONS_MENU_APRS_DECAY) | MENU_TILE_BIT(OPTIONS_MENU_APRS_COMPRESSED)),
+	.actions = (MENU_TILE_BIT(OPTIONS_MENU_APRS_COMMENT) | MENU_TILE_BIT(OPTIONS_MENU_APRS_REPLIES)),
+	.hint = tileHint
+};
+#endif
+
 menuStatus_t menuAPRSOptions(uiEvent_t *ev, bool isFirstRun)
 {
 	if (isFirstRun)
@@ -431,6 +470,7 @@ menuStatus_t menuAPRSOptions(uiEvent_t *ev, bool isFirstRun)
 
 		menuSystemRegisterExitCallback(exitCallback, NULL);
 
+		MENU_PAGE_OPEN(&pageTiles);
 		updateScreen(isFirstRun);
 		return (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
 	}
@@ -440,7 +480,16 @@ menuStatus_t menuAPRSOptions(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent || (menuDataGlobal.menuOptionsTimeout > 0))
 		{
-			handleEvent(ev);
+#if defined(HAS_MENU_TILES) && defined(HAS_FIELD_TOOLS)
+			if (textEdit.mode != TEXT_MODE_NONE)
+			{
+				handleEvent(ev); // all keys are for the text
+			}
+			else
+#endif
+			{
+				MENU_PAGE_EVENT(ev, handleEvent);
+			}
 		}
 	}
 	return menuAPRSExitCode;
@@ -465,13 +514,13 @@ static void updateScreen(bool isFirstRun)
 #endif
 
 	displayClearBuf();
-	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, currentLanguage->aprs_options);
+	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->aprs_options));
 
-	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 	{
 		if ((settingOption == false) || (i == 0))
 		{
-			mNum = menuGetMenuOffset(NUM_APRS_MENU_ITEMS, i);
+			mNum = MENU_PAGE_ITEM(NUM_APRS_MENU_ITEMS, i);
 			if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 			{
 				continue;
@@ -653,7 +702,7 @@ static void updateScreen(bool isFirstRun)
 
 			snprintf(buf, SCREEN_LINE_BUFFER_SIZE, "%s:%s", leftSide, (rightSideVar[0] ? rightSideVar : (rightSideConst ? rightSideConst : "")));
 
-			if (i == 0)
+			if (mNum == menuDataGlobal.currentItemIndex)
 			{
 				if (!isFirstRun && (menuDataGlobal.menuOptionsSetQuickkey == 0))
 				{
@@ -745,6 +794,7 @@ static void updateScreen(bool isFirstRun)
 		}
 	}
 
+	MENU_PAGE_FINISH();
 	displayRender();
 }
 
@@ -839,9 +889,19 @@ static void handleEvent(uiEvent_t *ev)
 			menuSystemPopPreviousMenu();
 			return;
 		}
+#if defined(HAS_MENU_TILES)
+		else if (KEYCHECK_SHORTUP(ev->keys, KEY_STAR) && menuTilesInList() && isSmartItem(menuDataGlobal.currentItemIndex))
+		{
+			// Fork: the digits select, so '*' steps through the presets
+			static uint8_t preset = 0;
+			int value = preset;
+
+			preset = ((preset + 1U) % SMART_BEACONING_PRESETS_MAX);
+#else
 		else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && (BUTTONCHECK_DOWN(ev, (BUTTON_SK1 | BUTTON_SK2)) == 0))
 		{
 			int value = (ev->keys.key - '0');
+#endif
 
 			if ((value >= 0) && (value < SMART_BEACONING_PRESETS_MAX))
 			{

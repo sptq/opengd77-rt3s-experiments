@@ -29,6 +29,7 @@
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiIcons.h"
 
@@ -110,14 +111,8 @@ menuStatus_t menuDisplayMenuList(uiEvent_t *ev, bool isFirstRun)
 }
 
 #if defined(HAS_EMCOM_UI)
-// Fork: EMCOM style launcher: tiles with an icon, a short name and the key number (1..9, 0), 3 x 3 like the
-// keypad for up to 9 entries, else 4 columns,
-// the full name of the selected entry in the bottom bar.
-#define GRID_ROWS      3
-#define TILE_H         30
-#define TILE_X0        2
-#define TILE_Y0        (MENU_HEADER_HEIGHT + 2)
-#define NAME_BAR_Y     (TILE_Y0 + (GRID_ROWS * (TILE_H + 1)) + 1)
+// Fork: launcher: tiles with an icon, a short name and the key, in the geometry of the keypad (menuTiles.h),
+// the full name of the selected entry below them, then the soft keys.
 
 static uiIcon_t menuIcon(const menuItemNewData_t *item)
 {
@@ -126,6 +121,8 @@ static uiIcon_t menuIcon(const menuItemNewData_t *item)
 	{
 		case MENU_STRING_DECODER_CW:   return UI_ICON_CW;
 		case MENU_STRING_DECODER_STQC: return UI_ICON_STQC;
+		case MENU_STRING_KEYPAD_LOCK:  return UI_ICON_LOCK;
+		case MENU_STRING_PTT_LOCK:     return UI_ICON_PTTLOCK;
 		default:                       break;
 	}
 
@@ -200,8 +197,8 @@ static void drawIcon(int16_t x, int16_t y, uiIcon_t icon, bool inverted)
 	}
 }
 
-// Name under the icon, FONT_SIZE_1: 8 characters in a 51 pixel tile (3 columns), 6 in a 38 pixel tile (4 columns)
-#define TILE_NAME_MAX     8
+// Name under the icon, FONT_SIZE_1: 6 characters in a 38 pixel tile
+#define TILE_NAME_MAX     6
 
 typedef struct
 {
@@ -209,46 +206,53 @@ typedef struct
 	char    name[TILE_NAME_MAX];
 } tileName_t;
 
-// English names that are too long for the tile (the bottom bar shows the full name).
-// The entries of the Options menu (10, so 4 columns): 6 characters at most
+// English names that are too long for the tile (the info line shows the full name)
 static const tileName_t tileNames[] =
 {
-	{ MENU_CHANNEL_DETAILS,   "Channel"  },
-	{ MENU_CONTACT_LIST,      "DMR"      },
-	{ MENU_DTMF_CONTACT_LIST, "FM DTMF"  },
-	{ MENU_CONTACT_NEW,       "New"      },
-	{ MENU_LAST_HEARD,        "Heard"    },
-	{ MENU_SATELLITE,         "Sat"      },
-	{ MENU_RADIO_INFOS,       "Radio"    },
-	{ MENU_FIRMWARE_INFO,     "Firmware" },
-	{ MENU_GENERAL,           "Gen."     },
-	{ MENU_RADIO,             "Radio"    },
-	{ MENU_DISPLAY,           "Screen"   },
-	{ MENU_SOUND,             "Sound"    },
-	{ MENU_LANGUAGE,          "Lang."    },
-	{ MENU_CALIBRATION,       "Calib."   },
+	{ MENU_CONTACTS_MENU,     "Cont." },
+	{ MENU_CHANNEL_DETAILS,   "Chan." },
+	{ MENU_OPTIONS,           "Option" },
+	{ MENU_CONTACT_LIST,      "DMR" },
+	{ MENU_DTMF_CONTACT_LIST, "DTMF" },
+	{ MENU_CONTACT_NEW,       "New" },
+	{ MENU_LAST_HEARD,        "Heard" },
+	{ MENU_SATELLITE,         "Sat" },
+	{ MENU_RADIO_INFOS,       "Radio" },
+	{ MENU_FIRMWARE_INFO,     "Firmw." },
+	{ MENU_GENERAL,           "Gen." },
+	{ MENU_RADIO,             "Radio" },
+	{ MENU_DISPLAY,           "Screen" },
+	{ MENU_SOUND,             "Sound" },
+	{ MENU_LANGUAGE,          "Lang." },
+	{ MENU_CALIBRATION,       "Calib." },
 #if defined(HAS_COLOURS)
-	{ MENU_THEME,             "Theme"    },
+	{ MENU_THEME,             "Theme" },
 #endif
 #if !defined(PLATFORM_GD77S)
-	{ MENU_APRS,              "APRS"     },
+	{ MENU_APRS,              "APRS" },
 #endif
-	{ MENU_RESET_CUSTOM_DATA, "Reset"    },
-	{ MENU_QUICKKEYS,         "Keys"     },
+	{ MENU_RESET_CUSTOM_DATA, "Reset" },
+	{ MENU_QUICKKEYS,         "Keys" },
 #if defined(HAS_SSTV_MENU)
-	{ MENU_EVENT_LOG,         "Events"   },
-	{ MENU_PACE,              "PACE"     },
-	{ MENU_RADIO_CHECK,       "RadioChk" },
-	{ MENU_NET_CONTROL,       "Net ctrl" },
-	{ MENU_WAYPOINTS,         "Waypts"   },
-	{ MENU_GROUP_EMERGENCY,   "Emerg."   },
+	{ MENU_APRS_RX,           "APRS" },
+	{ MENU_DMR_SMS,           "SMS" },
+	{ MENU_EVENT_LOG,         "Events" },
+	{ MENU_PACE,              "PACE" },
+	{ MENU_POSITION,          "Pos." },
+	{ MENU_COVERAGE,          "Cover." },
+	{ MENU_RADIO_CHECK,       "Check" },
+	{ MENU_NET_CONTROL,       "Net" },
+	{ MENU_WAYPOINTS,         "Waypts" },
+	{ MENU_GROUP_LOCATION,    "Locat." },
+	{ MENU_GROUP_EMERGENCY,   "Emerg." },
 #endif
 };
 
 // Every tile gets a name: the full one when it fits, else the short English one, else (another
 // language) the start of the full one with a '.'
-static void tileName(const menuItemNewData_t *item, size_t maxChars, char *buf)
+static void tileName(const menuItemNewData_t *item, char *buf)
 {
+	const size_t maxChars = TILE_NAME_MAX;
 	const char *name = menuItemName(item);
 	size_t n;
 
@@ -257,6 +261,17 @@ static void tileName(const menuItemNewData_t *item, size_t maxChars, char *buf)
 	{
 		return;
 	}
+
+#if defined(HAS_SSTV_MENU)
+	if (item->stringOffset == MENU_STRING_KEYPAD_LOCK)
+	{
+		name = "Lock";
+	}
+	else if (item->stringOffset == MENU_STRING_PTT_LOCK)
+	{
+		name = "PTTlck";
+	}
+#endif
 
 	if (strlen(name) <= maxChars)
 	{
@@ -268,7 +283,7 @@ static void tileName(const menuItemNewData_t *item, size_t maxChars, char *buf)
 	{
 		for (size_t i = 0; i < (sizeof(tileNames) / sizeof(tileNames[0])); i++)
 		{
-			if ((tileNames[i].menuNum == item->menuNum) && (strnlen(tileNames[i].name, TILE_NAME_MAX) <= maxChars))
+			if (tileNames[i].menuNum == item->menuNum)
 			{
 				memcpy(buf, tileNames[i].name, TILE_NAME_MAX);
 				buf[TILE_NAME_MAX] = 0;
@@ -289,77 +304,61 @@ static void tileName(const menuItemNewData_t *item, size_t maxChars, char *buf)
 
 static void updateGridScreen(const char *title)
 {
-	const int cols = ((menuDataGlobal.numItems <= 9) ? 3 : 4);
-	const int16_t tileW = ((cols == 3) ? 51 : 38);
 	int sel = menuDataGlobal.currentItemIndex;
-	int topRow = ((sel / cols) > (GRID_ROWS - 1)) ? ((sel / cols) - (GRID_ROWS - 1)) : 0;
 
 	displayClearBuf();
 	menuDisplayTitle(title);
 
-	for (int k = 0; k < menuDataGlobal.numItems; k++)
+	for (int k = 0; (k < menuDataGlobal.numItems) && (k < MENU_TILES_MAX); k++)
 	{
-		int row = ((k / cols) - topRow);
-		int col = (k % cols);
-
-		if ((row < 0) || (row >= GRID_ROWS))
-		{
-			continue;
-		}
-
-		int16_t x = (int16_t)(TILE_X0 + (col * (tileW + 1)));
-		int16_t y = (int16_t)(TILE_Y0 + (row * (TILE_H + 1)));
+		const menuItemNewData_t *item = &menuDataGlobal.currentMenuList[k];
+		char num[2] = { menuTilesKey(k), 0 };
+		char name[TILE_NAME_MAX + 1];
 		bool selected = (k == sel);
+		int16_t x, y;
 
+		menuTilesPosition(k, &x, &y);
 		displayThemeApply((selected ? THEME_ITEM_BG_MENU_ITEM_SELECTED : THEME_ITEM_BG_HEADER_TEXT), THEME_ITEM_BG);
-		displayFillRect(x, y, tileW, TILE_H, false);
+		displayFillRect(x, y, TILE_W, TILE_H, false);
 
 		// icon: foreground colour, or the background colour on the selected tile
 		// (displaySetPixel(..., true) draws the foreground colour)
 		displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
-		drawIcon((x + ((tileW - 16) / 2)), (y + 4), menuIcon(&menuDataGlobal.currentMenuList[k]), (selected == false));
+		drawIcon((x + ((TILE_W - 16) / 2)), (y + 2), menuIcon(item), (selected == false));
 
-		if (k < 10)
-		{
-			char num[2] = { (char)((k == 9) ? '0' : ('1' + k)), 0 };
+		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+		displayPrintCore((x + 2), (y + 1), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
 
-			displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-			displayPrintCore((x + 2), (y + 1), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
-		}
-
-		char name[TILE_NAME_MAX + 1];
-
-		tileName(&menuDataGlobal.currentMenuList[k], (size_t)((tileW - 2) / 6), name);
+		tileName(item, name);
 		displayThemeApply(THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_BG);
-		displayPrintCore((x + ((tileW - ((int16_t)strlen(name) * 6)) / 2)), (y + 21), name, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
+		displayPrintCore((x + ((TILE_W - ((int16_t)strlen(name) * 6)) / 2)), (y + 18), name, FONT_SIZE_1, TEXT_ALIGN_LEFT, selected);
 	}
 
-	// scroll marks
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-	if (topRow > 0)
-	{
-		displayFillTriangle((DISPLAY_SIZE_X - 5), (TILE_Y0 - 1), (DISPLAY_SIZE_X - 8), (TILE_Y0 + 2), (DISPLAY_SIZE_X - 2), (TILE_Y0 + 2), true);
-	}
-	if ((((menuDataGlobal.numItems - 1) / cols) - topRow) >= GRID_ROWS)
-	{
-		displayFillTriangle((DISPLAY_SIZE_X - 5), (NAME_BAR_Y - 1), (DISPLAY_SIZE_X - 8), (NAME_BAR_Y - 4), (DISPLAY_SIZE_X - 2), (NAME_BAR_Y - 4), true);
-	}
-
-	// name of the selected entry
-	displayThemeApply(THEME_ITEM_BG_MENU_NAME, THEME_ITEM_BG);
-	displayFillRect(0, NAME_BAR_Y, DISPLAY_SIZE_X, (DISPLAY_SIZE_Y - NAME_BAR_Y), false);
 	if ((sel < menuDataGlobal.numItems) && (menuItemName(&menuDataGlobal.currentMenuList[sel]) != NULL))
 	{
-		const char *name = menuItemName(&menuDataGlobal.currentMenuList[sel]);
-
-		displayThemeApply(THEME_ITEM_FG_MENU_NAME, THEME_ITEM_BG_MENU_NAME);
-		displayPrintCore(4, (NAME_BAR_Y + ((DISPLAY_SIZE_Y - NAME_BAR_Y - FONT_SIZE_3_HEIGHT) / 2)), name, FONT_SIZE_3, TEXT_ALIGN_LEFT, false);
+		menuTilesInfo(menuItemName(&menuDataGlobal.currentMenuList[sel]));
 	}
+	menuTilesSoftKeys(((menuDataGlobal.currentMenuList[sel].menuNum == -1) ? "OK" : "OPEN"), true, "BACK");
 
 	displayThemeResetToDefault();
 	displayRender();
 }
 #endif
+
+// '*' and '#' of the main menu
+static void lockFromMenu(bool ptt)
+{
+	if (ptt)
+	{
+		PTTLocked = !PTTLocked;
+	}
+	else
+	{
+		keypadLocked = true;
+	}
+	menuSystemPopAllAndDisplayRootMenu();
+	menuSystemPushNewMenu(UI_LOCK_SCREEN);
+}
 
 static void openEntry(const menuItemNewData_t *item)
 {
@@ -369,7 +368,16 @@ static void openEntry(const menuItemNewData_t *item)
 		menuDecodersSelectView(item->stringOffset);
 	}
 #endif
-	menuSystemPushNewMenu(item->menuNum);
+	if (item->menuNum != -1)
+	{
+		menuSystemPushNewMenu(item->menuNum);
+	}
+#if defined(HAS_SSTV_MENU)
+	else if ((item->stringOffset == MENU_STRING_KEYPAD_LOCK) || (item->stringOffset == MENU_STRING_PTT_LOCK))
+	{
+		lockFromMenu(item->stringOffset == MENU_STRING_PTT_LOCK);
+	}
+#endif
 }
 
 static void updateScreen(bool isFirstRun)
@@ -489,22 +497,37 @@ static void handleEvent(uiEvent_t *ev)
 
 	if (KEYCHECK_PRESS(ev->keys, KEY_DOWN))
 	{
-		menuSystemMenuIncrement(&menuDataGlobal.currentItemIndex, menuDataGlobal.numItems);
+#if defined(HAS_MENU_TILES)
+		if (useTiles())
+		{
+			menuDataGlobal.currentItemIndex = menuTilesStep(menuDataGlobal.currentItemIndex, menuDataGlobal.numItems, 1);
+		}
+		else
+#endif
+		{
+			menuSystemMenuIncrement(&menuDataGlobal.currentItemIndex, menuDataGlobal.numItems);
+		}
 		updateScreen(false);
 		menuDisplayListExitCode |= MENU_STATUS_LIST_TYPE;
 	}
 	else if (KEYCHECK_PRESS(ev->keys, KEY_UP))
 	{
-		menuSystemMenuDecrement(&menuDataGlobal.currentItemIndex, menuDataGlobal.numItems);
+#if defined(HAS_MENU_TILES)
+		if (useTiles())
+		{
+			menuDataGlobal.currentItemIndex = menuTilesStep(menuDataGlobal.currentItemIndex, menuDataGlobal.numItems, -1);
+		}
+		else
+#endif
+		{
+			menuSystemMenuDecrement(&menuDataGlobal.currentItemIndex, menuDataGlobal.numItems);
+		}
 		updateScreen(false);
 		menuDisplayListExitCode |= MENU_STATUS_LIST_TYPE;
 	}
 	else if (KEYCHECK_SHORTUP(ev->keys, KEY_GREEN))
 	{
-		if (menuDataGlobal.currentMenuList[menuDataGlobal.currentItemIndex].menuNum != -1)
-		{
-			openEntry(&menuDataGlobal.currentMenuList[menuDataGlobal.currentItemIndex]);
-		}
+		openEntry(&menuDataGlobal.currentMenuList[menuDataGlobal.currentItemIndex]);
 		return;
 	}
 	else if (KEYCHECK_SHORTUP(ev->keys, KEY_RED))
@@ -514,16 +537,12 @@ static void handleEvent(uiEvent_t *ev)
 	}
 	else if (KEYCHECK_SHORTUP(ev->keys, KEY_STAR) && (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU))
 	{
-		keypadLocked = true;
-		menuSystemPopAllAndDisplayRootMenu();
-		menuSystemPushNewMenu(UI_LOCK_SCREEN);
+		lockFromMenu(false);
 		return;
 	}
 	else if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU))
 	{
-		PTTLocked = !PTTLocked;
-		menuSystemPopAllAndDisplayRootMenu();
-		menuSystemPushNewMenu(UI_LOCK_SCREEN);
+		lockFromMenu(true);
 		return;
 	}
 	else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && (BUTTONCHECK_DOWN(ev, BUTTON_SK2)) && (quickkeySk2Held == false))
@@ -544,10 +563,10 @@ static void handleEvent(uiEvent_t *ev)
 #if defined(HAS_EMCOM_UI)
 	else if (useTiles() && KEYCHECK_SHORTUP_NUMBER(ev->keys) && (BUTTONCHECK_DOWN(ev, BUTTON_SK1) == false))
 	{
-		// Fork: key number opens the tile directly (1..9, 0 = tenth)
-		int idx = ((ev->keys.key == KEY_0) ? 9 : (ev->keys.key - KEY_1));
+		// Fork: the key opens its tile directly (1..9, 0; '*' and '#' of the main menu: above)
+		int idx = menuTilesFromKey(ev->keys.key);
 
-		if ((idx >= 0) && (idx < menuDataGlobal.numItems) && (menuDataGlobal.currentMenuList[idx].menuNum != -1))
+		if ((idx >= 0) && (idx < menuDataGlobal.numItems))
 		{
 			menuDataGlobal.currentItemIndex = idx;
 			openEntry(&menuDataGlobal.currentMenuList[idx]);

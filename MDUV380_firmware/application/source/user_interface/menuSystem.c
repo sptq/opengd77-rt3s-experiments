@@ -27,6 +27,7 @@
  */
 #include "user_interface/uiGlobals.h"
 #include "user_interface/menuSystem.h"
+#include "user_interface/menuTiles.h"
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
@@ -263,6 +264,10 @@ static void menuSystemPushMenuFirstRun(void)
 	menuFunctions[menuDataGlobal.controlData.stack[menuDataGlobal.controlData.stackPosition]].exitCallback = NULL;
 	menuFunctions[menuDataGlobal.controlData.stack[menuDataGlobal.controlData.stackPosition]].data = NULL;
 	displayLightTrigger(false);
+
+#if defined(HAS_MENU_TILES)
+	menuTilesClose();
+#endif
 
 	// This only happens when on Cal Data or Flash init errors.
 	if (menuDataGlobal.controlData.stack[menuDataGlobal.controlData.stackPosition] == MENU_EMPTY)
@@ -604,10 +609,10 @@ static void menuSystemPostProcessEvent(uiEvent_t *ev)
 }
 
 // ---------------------------------------------------------------------------
-// Fork: digits 1..9 in lists with up to 9 entries. The rows show their number, the key opens the
+// Fork: digits in lists with up to 10 entries. The rows show their number, the key opens the
 // entry like UP / DOWN and GREEN would. It works while the numbers are on the screen only.
 // ---------------------------------------------------------------------------
-#define LIST_DIGITS_MAX   9
+#define LIST_DIGITS_MAX   10 // 1 .. 9, 0. The main menu: also * and #, they are the keys of these entries
 
 typedef enum
 {
@@ -658,6 +663,13 @@ static listDigits_t listDigitsMode(int menuNum)
 	}
 }
 
+static int8_t listRowNumber = 0; // 0: not set
+
+void menuListSetRowNumber(int number)
+{
+	listRowNumber = (int8_t)number;
+}
+
 void menuListEnableDigits(void)
 {
 	listDigitsMenu = (int8_t)menuSystemGetCurrentMenuNumber();
@@ -666,7 +678,7 @@ void menuListEnableDigits(void)
 static void menuListHandleDigits(uiEvent_t *ev)
 {
 	int menuNum = menuSystemGetCurrentMenuNumber();
-	int idx = (ev->keys.key - '1');
+	int idx = ((ev->keys.key == KEY_0) ? 9 : (ev->keys.key - KEY_1));
 
 	if (((ev->events & KEY_EVENT) == 0) || (KEYCHECK_SHORTUP_NUMBER(ev->keys) == false) || (listDigitsMenu != menuNum) ||
 			BUTTONCHECK_DOWN(ev, BUTTON_SK1) || BUTTONCHECK_DOWN(ev, BUTTON_SK2) ||
@@ -788,13 +800,17 @@ const menuItemNewData_t mainMenuItems[] =
 	{   6, MENU_CONTACTS_MENU   },
 	{  12, MENU_CHANNEL_DETAILS },
 #if defined(HAS_SSTV_MENU)
-	// Fork: 9 entries, one per key 1..9; everything else is in the groups
+	// Fork: one per key (menuTiles.h); everything else is in the groups
 	{ MENU_STRING_GROUP_SIGNAL,    MENU_GROUP_SIGNAL    },
 	{   9, MENU_OPTIONS         },
 	{ MENU_STRING_GROUP_DATA,      MENU_GROUP_DATA      },
 	{ MENU_STRING_GROUP_LOCATION,  MENU_GROUP_LOCATION  },
 	{ MENU_STRING_GROUP_EMERGENCY, MENU_GROUP_EMERGENCY },
 	{ MENU_STRING_GROUP_INFO,      MENU_GROUP_INFO      },
+	// the right column of the keypad: 0, *, #
+	{   4, MENU_RSSI_SCREEN     },
+	{ MENU_STRING_KEYPAD_LOCK,     -1                   },
+	{ MENU_STRING_PTT_LOCK,        -1                   },
 #else
 	{   4, MENU_RSSI_SCREEN     },
 	{   9, MENU_OPTIONS         },
@@ -950,6 +966,10 @@ const char *menuItemName(const menuItemNewData_t *item)
 			return "Waypoints";
 		case MENU_STRING_SKED:
 			return "Sked";
+		case MENU_STRING_KEYPAD_LOCK:
+			return "Keypad lock";
+		case MENU_STRING_PTT_LOCK:
+			return "PTT lock on/off";
 		case MENU_STRING_GROUP_SIGNAL:
 			return "Signal";
 		case MENU_STRING_GROUP_DATA:
@@ -1018,7 +1038,11 @@ void menuDisplayTitle(const char *title)
 		buf[n] = 0;
 
 		int16_t posW = 0;
+#if defined(HAS_MENU_TILES)
+		if ((menuTilesOwnTitle() == false) && (menuDataGlobal.numItems > 1))
+#else
 		if (menuDataGlobal.numItems > 1)
+#endif
 		{
 			char pos[12];
 
@@ -1063,6 +1087,13 @@ void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, in
 	bool focused = (focusedItem == menuDataGlobal.currentItemIndex);
 	int16_t textX = DISPLAY_X_POS_MENU_TEXT_OFFSET;
 
+#if defined(HAS_MENU_TILES)
+	if (menuTilesDrawEntry(loopOffset, focusedItem, entryText, optStart))
+	{
+		return;
+	}
+#endif
+
 	if (focused
 #if defined(HAS_EMCOM_UI)
 			&& (emcomStyleEnabled() == false)
@@ -1090,14 +1121,21 @@ void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, in
 #endif
 
 #if defined(HAS_COLOURS) // 160 pixels: there is room for the number
-	if ((menuDataGlobal.numItems <= LIST_DIGITS_MAX) && (listDigitsMode(menuSystemGetCurrentMenuNumber()) != LIST_DIGITS_NONE))
+	bool listDigits = (((menuDataGlobal.numItems <= LIST_DIGITS_MAX) || (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU)) && (listDigitsMode(menuSystemGetCurrentMenuNumber()) != LIST_DIGITS_NONE));
+
+	if (listDigits || (listRowNumber != 0))
 	{
-		char num[2] = { (char)('1' + focusedItem), 0 };
+		char num[2] = { "1234567890*#"[((listRowNumber != 0) ? (listRowNumber - 1) : focusedItem) % 12], 0 };
+
+		listRowNumber = 0;
 
 		displayThemeApply((focused ? fgItem : THEME_ITEM_FG_DECORATION), bgItem);
 		displayPrintCore(5, (DISPLAY_Y_POS_MENU_ENTRY_HIGHLIGHT + (loopOffset * MENU_ENTRY_HEIGHT) + 4), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, focused);
 		textX = 14;
-		menuListEnableDigits();
+		if (listDigits)
+		{
+			menuListEnableDigits();
+		}
 	}
 #endif
 

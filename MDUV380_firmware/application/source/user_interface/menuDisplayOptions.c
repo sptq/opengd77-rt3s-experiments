@@ -37,6 +37,7 @@
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "functions/blackout.h"
 
 
@@ -133,6 +134,51 @@ static void setClockMode(int mode)
 }
 #endif
 
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+static bool tileItemApplies(int item)
+{
+	switch (item)
+	{
+		case DISPLAY_MENU_TIMEOUT:
+			return ((nonVolatileSettings.backlightMode == BACKLIGHT_MODE_AUTO) || (nonVolatileSettings.backlightMode == BACKLIGHT_MODE_SQUELCH) ||
+					(nonVolatileSettings.backlightMode == BACKLIGHT_MODE_BUTTONS));
+		case DISPLAY_EMCOM_PALETTE:
+			return emcomStyleEnabled();
+		default:
+			return true;
+	}
+}
+
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "Light",  "Brightness / time",   { DISPLAY_MENU_BRIGHTNESS, DISPLAY_MENU_BRIGHTNESS_NIGHT, DISPLAY_MENU_BRIGHTNESS_OFF, DISPLAY_MENU_BACKLIGHT_MODE, DISPLAY_MENU_TIMEOUT, MENU_TILE_END } },
+	{ "Night",  "",                    { DISPLAY_AUTO_NIGHT, MENU_TILE_END } },
+	{ "Invert", "",                    { DISPLAY_MENU_SCREEN_INVERT, MENU_TILE_END } },
+	{ "Style",  "",                    { DISPLAY_EMCOM_STYLE, MENU_TILE_END } },
+	{ "Palet.", "",                    { DISPLAY_EMCOM_PALETTE, MENU_TILE_END } },
+	{ "Text",   "",                    { DISPLAY_TYPE_STYLE, MENU_TILE_END } },
+	{ "Header", "Info time battery",   { DISPLAY_EXTENDED_INFOS, DISPLAY_TIME_IN_HEADER, DISPLAY_BATTERY_UNIT_IN_HEADER, MENU_TILE_END } },
+	{ "Clock",  "Clock zone set",      { DISPLAY_TIME_UTC_OR_LOCAL, DISPLAY_TIMEZONE_VALUE, DISPLAY_SET_TIME, MENU_TILE_END } },
+	{ "Caller", "Order lines talker",  { DISPLAY_MENU_CONTACT_DISPLAY_ORDER, DISPLAY_MENU_CONTACT_DISPLAY_SPLIT_CONTACT, DISPLAY_DMR_LAST_TALKER_ON_SCREEN, MENU_TILE_END } },
+	{ "Dist.",  "",                    { DISPLAY_SHOW_DISTANCE, MENU_TILE_END } },
+	{ "Volume", "",                    { DISPLAY_VISUAL_VOLUME, MENU_TILE_END } },
+	{ "LEDs",   "",                    { DISPLAY_ALL_LEDS_ENABLED, MENU_TILE_END } },
+};
+_Static_assert(NUM_DISPLAY_MENU_ITEMS == 22, "a new entry needs a place in pageTilesTable");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	.tiles = pageTilesTable,
+	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	.toggles = (MENU_TILE_BIT(DISPLAY_AUTO_NIGHT) | MENU_TILE_BIT(DISPLAY_MENU_SCREEN_INVERT) | MENU_TILE_BIT(DISPLAY_EMCOM_PALETTE) |
+			MENU_TILE_BIT(DISPLAY_TYPE_STYLE) | MENU_TILE_BIT(DISPLAY_TIME_IN_HEADER) | MENU_TILE_BIT(DISPLAY_BATTERY_UNIT_IN_HEADER) |
+			MENU_TILE_BIT(DISPLAY_SHOW_DISTANCE) | MENU_TILE_BIT(DISPLAY_VISUAL_VOLUME) | MENU_TILE_BIT(DISPLAY_ALL_LEDS_ENABLED)),
+	.actions = (MENU_TILE_BIT(DISPLAY_SET_TIME)),
+	.applies = tileItemApplies
+};
+#endif
+
 menuStatus_t menuDisplayOptions(uiEvent_t *ev, bool isFirstRun)
 {
 	if (isFirstRun)
@@ -156,6 +202,7 @@ menuStatus_t menuDisplayOptions(uiEvent_t *ev, bool isFirstRun)
 
 		menuSystemRegisterExitCallback(exitCallback, NULL);
 
+		MENU_PAGE_OPEN(&pageTiles);
 		updateScreen(true);
 		return (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
 	}
@@ -165,7 +212,7 @@ menuStatus_t menuDisplayOptions(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent || (menuDataGlobal.menuOptionsTimeout > 0))
 		{
-			handleEvent(ev);
+			MENU_PAGE_EVENT(ev, handleEvent);
 		}
 	}
 	return menuDisplayOptionsExitCode;
@@ -183,13 +230,13 @@ static void updateScreen(bool isFirstRun)
 	const char *rightSideUnitsStr;
 
 	displayClearBuf();
-	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, currentLanguage->display_options);
+	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->display_options));
 
-	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 	{
 		if ((settingOption == false) || (i == 0))
 		{
-			mNum = menuGetMenuOffset(NUM_DISPLAY_MENU_ITEMS, i);
+			mNum = MENU_PAGE_ITEM(NUM_DISPLAY_MENU_ITEMS, i);
 			if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 			{
 				continue;
@@ -398,7 +445,7 @@ static void updateScreen(bool isFirstRun)
 			// workaround for non standard format of line for colour display
 			snprintf(buf, SCREEN_LINE_BUFFER_SIZE, "%s:%s", leftSide, (rightSideVar[0] ? rightSideVar : (rightSideConst ? rightSideConst : "")));
 
-			if (i == 0)
+			if (mNum == menuDataGlobal.currentItemIndex)
 			{
 				bool wasPlaying = voicePromptsIsPlaying();
 
@@ -458,6 +505,7 @@ static void updateScreen(bool isFirstRun)
 		}
 	}
 
+	MENU_PAGE_FINISH();
 	displayRender();
 }
 
