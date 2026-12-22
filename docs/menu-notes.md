@@ -7,8 +7,18 @@ else: other feature branches of this fork play no part in it, are not merged int
 
 - **Nothing hidden.** A function that no screen shows is pointless: it needs a tile, a row or a key hint. No secret key
   combination as the only way to something.
-- **3 x 3 like the keypad.** Groups with up to 9 entries on the keys `1`-`9`; every tile has its number, an icon and a name.
-- **Every list with up to 9 entries** shows row numbers, and the number key opens the row. Longer lists have no numbers.
+- **The menu has the geometry of the keypad**, 3 rows and 4 columns. A tile is where its key is:
+
+      [GREEN] [up] [down] [RED]     soft keys, only to operate the screen, never menu entries
+         1      2     3     *
+         4      5     6     0
+         7      8     9     #
+
+  Labels of the soft keys are at the bottom edge of the screen, above the keys.
+- **Settings pages are tiles too**, with name and value: number key or arrows select, the knob changes the value.
+  A setting with two values switches at once with its key; others are only selected. Related settings share a tile that
+  opens a short list. Entries that do not apply (FM / DMR) are not shown.
+- **Every list with up to 10 entries** shows row numbers, and the number key opens the row. Longer lists have no numbers.
 - **Stored quickkeys keep working.** Do not change existing values of `enum MENU_SCREENS` (IDs up to 31 are stored),
   of `quickkeyAction_t`, or the entry positions in the option lists and `CH_DETAILS_*`. New values go at the end.
 - **RAM and flash are scarce.** Measure both after each change.
@@ -16,8 +26,11 @@ else: other feature branches of this fork play no part in it, are not merged int
 ## How it is built
 
 - `mainMenuItems[]` and `group...Items[]` in `menuSystem.c`: the entries of each menu.
-- `tileNames[]` in `menuDisplayMenuList.c`: short names, for names that do not fit. 8 characters in 3 columns, 6 in
-  4 columns (Options has 10 entries). The bottom bar shows the full name.
+- `menuTiles.c` / `.h`: geometry, soft keys, and the engine of the settings pages. The order of the entries is
+  1 .. 9, 0, *, #. A page keeps its own code for each entry and has a table `pageTilesTable[]` (Channel details: `tilesFM[]`,
+  `tilesDMR[]`). A new entry must get a place in the table; a `_Static_assert` on the number of entries reminds of it.
+- `tileNames[]` in `menuDisplayMenuList.c`: short names of menu entries, 6 characters. The full name is below the tiles.
+- `menuTiles.c` and the tables are after the codec (`.upper_text`), where flash is free. See the linker script.
 - `listDigitsMode()` in `menuSystem.c`: the lists that take the digits. *Open* acts like `GREEN`; *select* only moves the
   cursor, where `GREEN` saves, changes or transmits (channel quick menu, DTMF quick list, Waypoints, Sked). A list that
   draws its own rows also calls `menuListEnableDigits()`. Left out: screens where digits type a value, and Calibration.
@@ -28,8 +41,8 @@ else: other feature branches of this fork play no part in it, are not merged int
 
 | | upstream main | this branch |
 |---|---|---|
-| Main RAM free | 6120 | 6008 |
-| Flash free below the codec (`0x807537C`) | 16564 | 14484 |
+| Main RAM free | 6120 | 5976 |
+| Flash free below the codec (`0x807537C`) | 16564 | 12740 |
 
 ## Working with the owner
 
@@ -41,11 +54,12 @@ else: other feature branches of this fork play no part in it, are not merged int
 
 ## Assumptions, not confirmed by the owner
 
-- Signal as a quick menu for RSSI and Last heard follows from "nothing hidden"; he did not pick it himself.
+- Signal as a quick menu, and RSSI on `0` of the main menu, were chosen by the AI.
+- The grouping of the settings pages is the AI's.
 - The short names and the icons of Waypoints and Sked are the AI's choice.
-- He has no GPS. Waypoints was checked by reading the code only. Nothing here has been tried on the radio yet.
+- He has no GPS. Nothing here has been tried on the radio yet; the menus were run in an ARM emulator (Unicorn) key by key.
 
 ## Open
 
-- **Channel details**: 29 rows in one list, many of them `n/a` depending on FM / DMR. Proposal: 3 x 3 tiles that show the
-  values, each opening a short list; only the keys 4 and 5 differ between FM and DMR. Not built, waits for his answer.
+- Zone and contact lists have no soft key labels yet (they use the whole screen for rows).
+- Upstream does not build for `MD2017` and `MD380` (before these changes too), so only `MDUV380` and `RT84_DM1701` were built.
