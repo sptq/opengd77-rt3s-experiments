@@ -210,7 +210,7 @@ typedef struct
 // English names that are too long for the tile (the info line shows the full name)
 static const tileName_t tileNames[] =
 {
-	{ MENU_CONTACTS_MENU,     "Cont." },
+	{ MENU_CONTACTS_MENU,     "Lists" },
 	{ MENU_CHANNEL_DETAILS,   "Chan." },
 	{ MENU_OPTIONS,           "Option" },
 	{ MENU_CONTACT_LIST,      "DMR" },
@@ -299,6 +299,18 @@ static void tileName(const menuItemNewData_t *item, char *buf)
 	buf[n + 1] = 0;
 }
 
+// UP / DOWN: there can be places without an entry
+static void stepTile(int step)
+{
+	int place = menuEntryPlace(menuDataGlobal.currentItemIndex);
+
+	do
+	{
+		place = menuTilesStep(place, MENU_TILES_MAX, step);
+	} while (menuEntryAt(place) < 0);
+	menuDataGlobal.currentItemIndex = menuEntryAt(place);
+}
+
 static void updateGridScreen(const char *title)
 {
 	int sel = menuDataGlobal.currentItemIndex;
@@ -309,12 +321,12 @@ static void updateGridScreen(const char *title)
 	for (int k = 0; (k < menuDataGlobal.numItems) && (k < MENU_TILES_MAX); k++)
 	{
 		const menuItemNewData_t *item = &menuDataGlobal.currentMenuList[k];
-		char num[2] = { menuTilesKey(k), 0 };
+		char num[2] = { menuTilesKey(menuEntryPlace(k)), 0 };
 		char name[TILE_NAME_MAX + 1];
 		bool selected = (k == sel);
 		int16_t x, y;
 
-		menuTilesPosition(k, &x, &y);
+		menuTilesPosition(menuEntryPlace(k), &x, &y);
 		displayThemeApply((selected ? THEME_ITEM_BG_MENU_ITEM_SELECTED : THEME_ITEM_BG_HEADER_TEXT), THEME_ITEM_BG);
 		displayFillRect(x, y, TILE_W, TILE_H, false);
 
@@ -367,7 +379,7 @@ bool menuDisplayListHelpItem(int n, menuHelpItem_t *help)
 
 	const menuItemNewData_t *item = &menuDataGlobal.currentMenuList[n];
 	help->item = (((item->menuNum == -1) || (item->menuNum == MENU_DECODERS)) ? item->stringOffset : item->menuNum);
-	help->key = menuTilesKey(n);
+	help->key = menuTilesKey(menuEntryPlace(n));
 	help->name = menuItemName(item);
 	help->selected = (n == menuDataGlobal.currentItemIndex);
 	return true;
@@ -408,7 +420,11 @@ static void updateScreen(bool isFirstRun)
 	switch (menuSystemGetCurrentMenuNumber())
 	{
 		case MENU_CONTACTS_MENU:
+#if defined(HAS_SSTV_MENU)
+			mName = "Zones & contacts";
+#else
 			mName = currentLanguage->contacts;
+#endif
 			break;
 		case MENU_OPTIONS:
 			mName = currentLanguage->options;
@@ -517,7 +533,7 @@ static void handleEvent(uiEvent_t *ev)
 #if defined(HAS_MENU_TILES)
 		if (useTiles())
 		{
-			menuDataGlobal.currentItemIndex = menuTilesStep(menuDataGlobal.currentItemIndex, menuDataGlobal.numItems, 1);
+			stepTile(1);
 		}
 		else
 #endif
@@ -532,7 +548,7 @@ static void handleEvent(uiEvent_t *ev)
 #if defined(HAS_MENU_TILES)
 		if (useTiles())
 		{
-			menuDataGlobal.currentItemIndex = menuTilesStep(menuDataGlobal.currentItemIndex, menuDataGlobal.numItems, -1);
+			stepTile(-1);
 		}
 		else
 #endif
@@ -576,9 +592,9 @@ static void handleEvent(uiEvent_t *ev)
 	else if (useTiles() && KEYCHECK_SHORTUP_NUMBER(ev->keys) && (BUTTONCHECK_DOWN(ev, BUTTON_SK1) == false))
 	{
 		// Fork: the key opens its tile directly (1..9, 0; '*' and '#' of the main menu: above)
-		int idx = menuTilesFromKey(ev->keys.key);
+		int idx = menuEntryAt(menuTilesFromKey(ev->keys.key));
 
-		if ((idx >= 0) && (idx < menuDataGlobal.numItems))
+		if (idx >= 0)
 		{
 			menuDataGlobal.currentItemIndex = idx;
 			openEntry(&menuDataGlobal.currentMenuList[idx]);
