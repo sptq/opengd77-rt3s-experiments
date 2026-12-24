@@ -43,7 +43,7 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   of `quickkeyAction_t`, or the entry positions in the option lists and `CH_DETAILS_*`. New values go at the end.
 - **Rx and Tx frequency are separate tiles**, each moves alone (asked for; before, Tx went along). Shifts: their own value.
 - **The main screen stays exactly as in the original, no differences** (last reception instead of POS was tried and reverted).
-  `uiEmcom.c` differs from `main` only by `emcomUiTitle()`, which the menus used.
+  `uiEmcom.c` differs from `main` only by helpers for other screens (title, receive line, S units).
 - **KISS.** One place for each idea; look for something that exists before adding a function.
 - **RAM and flash are scarce.** Measure both after each change.
 - **The user guide is `menu-guide.md`** (also `menu-quickref.md`, `menu-tree.md`). Its tables have the texts of `menuHelp.c`; a new entry or text belongs in both.
@@ -56,14 +56,16 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
 - `menuTiles.c` / `.h`: geometry, soft keys, and the engine of the settings pages. The order of the entries is
   1 .. 9, 0, *, #. A page keeps its own code for each entry and has a table `pageTilesTable[]` (Channel details: `tilesFM[]`,
   `tilesDMR[]`). A new entry must get a place in the table; a `_Static_assert` on the number of entries reminds of it.
-- `menuDisplayTitleCounter()` draws every title bar, `rxStrip()` / `rxStripFrequency()` (`menuDecoders.c`) the line below it.
+- `menuDisplayTitleCounter()` draws every title bar, `emcomUiRxStrip()` / `emcomUiRxFrequency()` (`uiEmcom.c`) the line below it.
 - `showValues()` in `menuTiles.c` finds the values (box, slider) by stepping through them with the code of the page, and puts
-  everything back. So a page must (1) wrap what acts at once (hardware, saving) in `MENU_PAGE_EFFECT()`, and (2) name in
-  `pageState[]` what the knob changes besides `nonVolatileSettings`. Nothing is drawn on the display meanwhile.
+  everything back. So a page must (1) wrap what acts at once (hardware, saving) in `MENU_PAGE_EFFECT()`, (2) name in
+  `pageState[]` what the knob changes besides `nonVolatileSettings`, and (3) use `MENU_PAGE_CLEAR()` / `MENU_PAGE_RENDER()`
+  instead of `displayClearBuf()` / `displayRender()`: nothing is drawn on the display meanwhile.
+- The `MENU_PAGE_*` macros (`menuTiles.h`) have a plain version for builds without tiles, so the pages need few `#if`.
 - `tileRange()` of a page: position of a frequency in its band, for the slider (too many values to step through).
 - `menuHelp.c`: all help texts. A new entry of a page needs its text at the same place as in the enum of the page, with the same
   `#if`; a new menu needs a line in `menus[]`.
-- `uiFormat.c`: age, duration, S units and frequency as text, for all screens but the main screen. Use these, do not write another one.
+- `uiFormatAge()`, `uiFormatFrequency()` (`uiUtilities.c`) and `emcomSUnits()` (`uiEmcom.c`): age, frequency and S units as text. Use these, do not write another one.
 - `rowNames[]` of a page: the short names on the second pages, by entry. `noKnob`: entries the knob does not set. `picks`: entries whose key does what `GREEN` does.
 - `tileNames[]` in `menuDisplayMenuList.c`: short names of menu entries, 6 characters. The full name is below the tiles.
 - `menuTiles.c`, the tables, and the pages Channel details, Contact details, Quickkeys and Themes are after the codec
@@ -72,14 +74,14 @@ One exception, on the owner's request: `rssi-history-graph` (signal graph on the
   cursor, where `GREEN` saves, changes or transmits (DTMF quick list, Waypoints, Sked). A list that
   draws its own rows also calls `menuListEnableDigits()`. Left out: screens where digits type a value, and Calibration.
 - Quickkeys of the decoders: `quickkeyActionForDecoder()` and `decViewString[]` (`menuDecoders.c`).
-- Icons: edit `docs/icons/icons.txt`, run `docs/icons/make_icons.py`.
+- Icons: edit `docs/icons/icons.txt`, run `docs/icons/make_icons.py`. The table is compiled once, in `menuDisplayMenuList.c`.
 
 ## Memory (arm-none-eabi-gcc 13.2, MDUV380)
 
 | | upstream main | this branch |
 |---|---|---|
 | Main RAM free | 6120 | 4976 |
-| Flash free below the codec (`0x807537C`) | 16564 | 27028 |
+| Flash free below the codec (`0x807537C`) | 16564 | 27908 |
 
 About 930 bytes of the RAM are the history of the RSSI graph, the menu itself needs about 200.
 
