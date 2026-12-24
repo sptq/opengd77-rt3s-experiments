@@ -30,7 +30,6 @@
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
 #include "user_interface/menuTiles.h"
-#include "user_interface/menuHelp.h"
 #include "user_interface/uiEmcom.h"
 #define UI_ICONS_TABLE
 #include "user_interface/uiIcons.h"
@@ -351,17 +350,10 @@ static void lockFromMenu(void)
 	menuSystemPushNewMenu(UI_LOCK_SCREEN);
 }
 
-// See menuHelp.h
+// See menuTiles.h
 bool menuDisplayListHelpItem(int n, menuHelpItem_t *help)
 {
-	int menu = menuSystemGetCurrentMenuNumber();
-	bool isMenu = ((menu == MENU_MAIN_MENU) || (menu == MENU_CONTACTS_MENU) || (menu == MENU_OPTIONS)
-#if defined(HAS_SSTV_MENU)
-			|| ((menu >= MENU_GROUP_SIGNAL) && (menu <= MENU_GROUP_INFO))
-#endif
-			);
-
-	if ((isMenu == false) || (n >= menuDataGlobal.numItems))
+	if ((menuDataGlobal.data[menuSystemGetCurrentMenuNumber()] == NULL) || (n >= menuDataGlobal.numItems)) // no menu, or after the end
 	{
 		return false;
 	}
@@ -415,20 +407,10 @@ static void updateScreen(bool isFirstRun)
 			mName = currentLanguage->options;
 			break;
 #if defined(HAS_SSTV_MENU)
-		case MENU_GROUP_SIGNAL:
-			mName = "Rx log";
+		case MENU_MAIN_MENU:
 			break;
-		case MENU_GROUP_DATA:
-			mName = "Data";
-			break;
-		case MENU_GROUP_LOCATION:
-			mName = "Location";
-			break;
-		case MENU_GROUP_EMERGENCY:
-			mName = "Emergency";
-			break;
-		case MENU_GROUP_INFO:
-			mName = "Info";
+		default: // the groups
+			mName = menuTitleOf(menuSystemGetCurrentMenuNumber());
 			break;
 #endif
 	}

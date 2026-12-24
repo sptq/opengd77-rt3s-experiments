@@ -194,23 +194,19 @@ quickkeyAction_t quickkeyActionForMenu(int menuId)
 }
 
 #if defined(HAS_SSTV_MENU)
-// Fork: the decoders share one screen, each view has its own action
+// Fork: the decoders share one screen, each view has its own action: in the order of QUICKKEY_ACTION_DECODER_DTMF ...
+static const int8_t decoderStrings[] = { MENU_STRING_DECODER_DTMF, MENU_STRING_DECODER_CW, MENU_STRING_DECODER_STQC };
+
 quickkeyAction_t quickkeyActionForDecoder(int stringOffset)
 {
-	switch (stringOffset)
+	for (size_t i = 0; i < sizeof(decoderStrings); i++)
 	{
-		case MENU_STRING_DECODER_DTMF: return QUICKKEY_ACTION_DECODER_DTMF;
-		case MENU_STRING_DECODER_CW:   return QUICKKEY_ACTION_DECODER_CW;
-		case MENU_STRING_DECODER_STQC: return QUICKKEY_ACTION_DECODER_STQC;
-		default:                       return QUICKKEY_ACTION_MENU_DECODERS; // the view used last
+		if (decoderStrings[i] == stringOffset)
+		{
+			return (quickkeyAction_t)(QUICKKEY_ACTION_DECODER_DTMF + i);
+		}
 	}
-}
-
-static bool openDecoder(int stringOffset)
-{
-	menuDecodersSelectView(stringOffset);
-	menuSystemPushNewMenu(MENU_DECODERS);
-	return true;
+	return QUICKKEY_ACTION_MENU_DECODERS; // the view used last
 }
 #endif
 
@@ -310,11 +306,11 @@ bool quickkeyActionExecute(quickkeyAction_t action, bool isChannelMode)
 			return true;
 
 		case QUICKKEY_ACTION_DECODER_DTMF:
-			return openDecoder(MENU_STRING_DECODER_DTMF);
 		case QUICKKEY_ACTION_DECODER_CW:
-			return openDecoder(MENU_STRING_DECODER_CW);
 		case QUICKKEY_ACTION_DECODER_STQC:
-			return openDecoder(MENU_STRING_DECODER_STQC);
+			menuDecodersSelectView(decoderStrings[action - QUICKKEY_ACTION_DECODER_DTMF]);
+			menuSystemPushNewMenu(MENU_DECODERS);
+			return true;
 #endif
 
 		default:
@@ -569,9 +565,8 @@ _Static_assert(QUICKKEYS_NUM_SLOTS == 10, "one tile per slot");
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
+	MENU_TILES_TABLE(pageTilesTable),
 	.state = pageState,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.noQuickkeys = true
 };
 #endif
@@ -619,7 +614,7 @@ static void updateScreen(bool isFirstRun)
 	char desc[SCREEN_LINE_BUFFER_SIZE];
 	int mNum;
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 	menuDisplayTitle(MENU_PAGE_TITLE(currentLanguage->quickkeys));
 
 	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
@@ -654,7 +649,7 @@ static void updateScreen(bool isFirstRun)
 	}
 
 	MENU_PAGE_FINISH();
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)

@@ -4837,3 +4837,19 @@ int32_t cpuGetFlashSize(void)
 	return (*(__IO uint16_t *) (0x1FFF7A22));
 }
 #endif
+
+// Fork: texts that several screens show, so that they look the same everywhere
+void uiFormatAge(char *buf, size_t size, uint32_t secs)
+{
+	bool m = (secs >= 60U), h = (secs >= 3600U), d = (secs >= 86400U);
+
+	snprintf(buf, size, "%u%c", (unsigned)(secs / (d ? 86400U : (h ? 3600U : (m ? 60U : 1U)))), (d ? 'd' : (h ? 'h' : (m ? 'm' : 's'))));
+}
+
+void uiFormatFrequency(char *buf, size_t size, uint32_t freq)
+{
+	uint32_t f = (freq / 10U); // 100 Hz
+	bool fine = ((f % 10U) != 0U);
+
+	snprintf(buf, size, "%u.%0*u", (unsigned)(f / 10000U), (fine ? 4 : 3), (unsigned)((f % 10000U) / (fine ? 1U : 10U)));
+}

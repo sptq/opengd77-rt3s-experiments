@@ -974,7 +974,7 @@ void emcomDrawRssi(int dBm)
 	emcomDrawBar((dbmToSegments(dBm) * 5), false);
 }
 
-static void sUnits(int dBm, char *buf, size_t size)
+void emcomSUnits(int dBm, char *buf, size_t size)
 {
 	if (dBm >= SMETER_S9)
 	{
@@ -1372,7 +1372,7 @@ static void drawRxPanel(bool showDistanceRow, const emcomPositionDisplay_t *posi
 
 	snprintf(buf, sizeof(buf), "%ddBm", dBm);
 	text(2, EMCOM_PANEL_LARGE_Y1, buf, FONT_SIZE_3, pal->rx, false);
-	sUnits(dBm, buf, sizeof(buf));
+	emcomSUnits(dBm, buf, sizeof(buf));
 	text((DISPLAY_SIZE_X - 2), EMCOM_PANEL_LARGE_Y1, buf, FONT_SIZE_3, pal->rx, true);
 
 	if (currentChannelData->rxTone != CODEPLUG_CSS_TONE_NONE)
@@ -2529,6 +2529,61 @@ void emcomUiDivider(int16_t y)
 	displayDrawFastHLine(0, y, DISPLAY_SIZE_X, true);
 	displayThemeResetToDefault();
 }
+
+// The line below the title of the receive screens
+int16_t emcomUiRxFrequency(void)
+{
+	char buf[12];
+
+	uiFormatFrequency(buf, sizeof(buf), currentChannelData->rxFreq);
+	return (int16_t)(DISPLAY_SIZE_X - 3 - emcomUiText((DISPLAY_SIZE_X - 3), (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1, THEME_ITEM_FG_RX_FREQ, true));
+}
+
+#if defined(I2S_APRS_RX)
+const char *emcomUiRxState(themeItem_t *colour)
+{
+	aprsRxStatus_t st;
+
+	aprsRxGetStatus(&st);
+	if (st.state == APRS_RX_STATE_LISTENING)
+	{
+		*colour = THEME_ITEM_FG_RSSI_BAR;
+		return "RX";
+	}
+	if ((trxGetMode() == RADIO_MODE_ANALOG) && (st.state == APRS_RX_STATE_NO_CLOCK))
+	{
+		*colour = THEME_ITEM_FG_TX_COUNTER;
+		return "NO CLK";
+	}
+	*colour = THEME_ITEM_FG_RSSI_BAR_S9P;
+	return ((trxGetMode() != RADIO_MODE_ANALOG) ? "FM ONLY" : "PAUSE");
+}
+
+int16_t emcomUiRxStrip(void)
+{
+	aprsRxStatus_t st;
+	themeItem_t colour;
+	int16_t y = (EMCOM_UI_STRIP_Y + 2);
+
+	aprsRxGetStatus(&st);
+	const char *state = emcomUiRxState(&colour);
+
+	emcomUiStrip();
+	int16_t x = (int16_t)(2 + emcomUiChip(2, y, state, colour, EMCOM_CHIP_SOLID, false) + 4);
+
+	if (st.state == APRS_RX_STATE_LISTENING)
+	{
+		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_HEADER_TEXT); // audio level
+		displayDrawRect(x, (y + 1), 22, 6, true);
+		displayThemeApply(THEME_ITEM_FG_RSSI_BAR, THEME_ITEM_BG_HEADER_TEXT);
+		displayFillRect((x + 1), (y + 2), (int16_t)((st.levelPercent * 20U) / 100U), 4, false);
+		x += 26;
+	}
+	emcomUiRxFrequency();
+	emcomUiDivider(EMCOM_UI_STRIP_Y + EMCOM_UI_STRIP_H);
+	return x;
+}
+#endif
 
 void emcomUiKeyBar(const char *keys)
 {

@@ -30,7 +30,6 @@
 #include "user_interface/uiGlobals.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/menuTiles.h"
-#include "user_interface/menuHelp.h"
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
@@ -630,19 +629,9 @@ static listDigits_t listDigitsMode(int menuNum)
 {
 	switch (menuNum)
 	{
-		case MENU_MAIN_MENU:
-		case MENU_CONTACTS_MENU:
-		case MENU_OPTIONS:
 		case MENU_ZONE_LIST:
 		case MENU_CONTACT_LIST:
 		case MENU_DTMF_CONTACT_LIST:
-#if defined(HAS_SSTV_MENU)
-		case MENU_GROUP_SIGNAL:
-		case MENU_GROUP_DATA:
-		case MENU_GROUP_LOCATION:
-		case MENU_GROUP_EMERGENCY:
-		case MENU_GROUP_INFO:
-#endif
 			return LIST_DIGITS_OPEN;
 
 		case MENU_CONTACT_QUICKLIST:
@@ -655,8 +644,8 @@ static listDigits_t listDigitsMode(int menuNum)
 			return LIST_DIGITS_SELECT;
 #endif
 
-		default:
-			return LIST_DIGITS_NONE;
+		default: // the menus have a list of entries
+			return ((menuDataGlobal.data[menuNum] != NULL) ? LIST_DIGITS_OPEN : LIST_DIGITS_NONE);
 	}
 }
 
@@ -1186,12 +1175,12 @@ void menuDisplayEntry(int loopOffset, int focusedItem, const char *entryText, in
 	}
 #endif
 
-#if defined(HAS_COLOURS) // 160 pixels: there is room for the number
+#if defined(HAS_MENU_TILES) // 160 pixels: there is room for the number
 	bool listDigits = (((menuDataGlobal.numItems <= LIST_DIGITS_MAX) || (menuSystemGetCurrentMenuNumber() == MENU_MAIN_MENU)) && (listDigitsMode(menuSystemGetCurrentMenuNumber()) != LIST_DIGITS_NONE));
 
 	if (listDigits)
 	{
-		char num[2] = { "1234567890*#"[focusedItem % 12], 0 };
+		char num[2] = { menuTilesKey(focusedItem), 0 };
 
 		displayThemeApply((focused ? fgItem : THEME_ITEM_FG_DECORATION), bgItem);
 		displayPrintCore(5, (DISPLAY_Y_POS_MENU_ENTRY_HIGHLIGHT + (loopOffset * MENU_ENTRY_HEIGHT) + 4), num, FONT_SIZE_1, TEXT_ALIGN_LEFT, focused);

@@ -19,7 +19,6 @@
  * strictly forbidden (see license.txt).
  */
 #include "user_interface/uiGlobals.h"
-#include "user_interface/uiFormat.h"
 #include "functions/trx.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiUtilities.h"
@@ -209,7 +208,6 @@ static const char *keyBarText(void)
 }
 
 #if defined(HAS_EMCOM_UI)
-const char *rxStateText(const aprsRxStatus_t *rx, themeItem_t *colour); // menuDecoders.c
 static void drawIdle(const sstvRxStatus_t *st);
 static void drawPictureBarEmcom(const sstvRxStatus_t *st, const aprsRxStatus_t *rx);
 #endif
@@ -220,7 +218,7 @@ static void drawPictureBar(const sstvRxStatus_t *st, const aprsRxStatus_t *rx)
 {
 	char line[SSTV_CHARS + 1];
 	themeItem_t colour;
-	const char *state = rxStateText(rx, &colour);
+	const char *state = emcomUiRxState(&colour);
 
 #if defined(HAS_EMCOM_UI)
 	if (emcomStyleEnabled())
@@ -299,8 +297,8 @@ static void drawIdle(const sstvRxStatus_t *st)
 	displayClearBuf();
 	menuDisplayTitle("SSTV");
 
-	int16_t x = rxStrip();
-	int16_t right = rxStripFrequency();
+	int16_t x = emcomUiRxStrip();
+	int16_t right = emcomUiRxFrequency();
 	if (doppler)
 	{
 		azElText(line, sizeof(line)); // the satellite direction
@@ -360,7 +358,7 @@ static void drawPictureBarEmcom(const sstvRxStatus_t *st, const aprsRxStatus_t *
 	char middle[SSTV_CHARS + 1];
 	themeItem_t colour;
 	themeItem_t middleColour = THEME_ITEM_FG_HEADER_TEXT;
-	const char *state = rxStateText(rx, &colour);
+	const char *state = emcomUiRxState(&colour);
 	int16_t ty = ((SSTV_STATUS_H - FONT_SIZE_1_HEIGHT) / 2);
 
 	if ((st->state == SSTV_RX_DONE) && (rx->state == APRS_RX_STATE_LISTENING))
@@ -478,7 +476,7 @@ static void announce(bool header)
 		voicePromptsAppendPrompt(PROMPT_SILENCE);
 	}
 
-	voicePromptsAppendString(rxStateText(&rx, &colour));
+	voicePromptsAppendString(emcomUiRxState(&colour));
 	voicePromptsAppendPrompt(PROMPT_SILENCE);
 	freqText(line, sizeof(line));
 	voicePromptsAppendString(line);

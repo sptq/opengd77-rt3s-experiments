@@ -94,9 +94,8 @@ _Static_assert(NUM_CONTACT_DETAILS_ITEMS == 4, "a new entry needs a place in pag
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
+	MENU_TILES_TABLE(pageTilesTable),
 	.state = pageState,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.noQuickkeys = true,
 	.typed = (MENU_TILE_BIT(CONTACT_DETAILS_NAME) |
 			MENU_TILE_BIT(CONTACT_DETAILS_TG)),
@@ -180,17 +179,9 @@ menuStatus_t menuContactDetails(uiEvent_t *ev, bool isFirstRun)
 static void updateCursor(bool moved)
 {
 	// Only display the cursor when the fields are displayed
-	if ((menuContactDetailsState == MENU_CONTACT_DETAILS_DISPLAY)
-#if defined(HAS_MENU_TILES)
-			&& menuTilesInList()
-#endif
-	)
+	if ((menuContactDetailsState == MENU_CONTACT_DETAILS_DISPLAY) && MENU_PAGE_IS_LIST())
 	{
-#if defined(HAS_MENU_TILES)
-		menuTilesCursorColours();
-#else
-		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG_MENU_ITEM_SELECTED);
-#endif
+		MENU_PAGE_CURSOR_COLOURS();
 
 		switch (menuDataGlobal.currentItemIndex)
 		{
@@ -218,7 +209,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 	char rightSideVar[SCREEN_LINE_BUFFER_SIZE];
 	voicePrompt_t rightSidePrompt;
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 
 	if (tmpContact.name[0] == 0x00)
 	{
@@ -234,11 +225,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 #endif
 	menuDisplayTitle(buf);
 
-	if ((menuDataGlobal.currentItemIndex == CONTACT_DETAILS_NAME)
-#if defined(HAS_MENU_TILES)
-			&& menuTilesInList()
-#endif
-	)
+	if ((menuDataGlobal.currentItemIndex == CONTACT_DETAILS_NAME) && MENU_PAGE_IS_LIST())
 	{
 		keypadAlphaEnable = true;
 	}
@@ -446,7 +433,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 			promptsPlayNotAfterTx();
 			break;
 	}
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)

@@ -26,7 +26,6 @@
  *
  */
 #include "user_interface/uiGlobals.h"
-#include "user_interface/uiFormat.h"
 #include "functions/calibration.h"
 #include "functions/trx.h"
 #include "user_interface/menuSystem.h"
@@ -138,6 +137,10 @@ static void foxHuntDrawInfo(void);
 #define GRAPH_TIME_GRID_COLUMNS  30               // dotted time line every 30 columns (6 s at the finest scale)
 #define EM_GRAPH_Y_POS           86               // EMCOM style: below the meter scale labels
 #define EM_GRAPH_BOTTOM          (DISPLAY_SIZE_Y - 13) // EMCOM style: above the key bar
+
+// The spans of the whole width
+static const char *const graphSpans[RSSI_HISTORY_NUM_SCALES] = { "30s", "2m30", "15m", "1h15" };
+_Static_assert((RSSI_HISTORY_COLUMNS * RSSI_UPDATE_COUNTER_RELOAD) == 30000, "graphSpans does not match");
 
 static uint8_t graphScale = 0;
 static uint32_t graphFreq = 0;
@@ -312,7 +315,7 @@ static void emcomRssiScreen(void)
 		emcomUiChip(x, (EMCOM_UI_STRIP_Y + 2), "FOX", THEME_ITEM_FG_RSSI_BAR_S9P, EMCOM_CHIP_SOLID, false);
 	}
 #endif
-	rxStripFrequency();
+	emcomUiRxFrequency();
 
 	// readout: dBm (16x32) and S units (8x16)
 	snprintf(buf, sizeof(buf), "%d", dbm);
@@ -321,7 +324,7 @@ static void emcomRssiScreen(void)
 	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
 	displayPrintCore((int16_t)(4 + (strlen(buf) * 16)), 42, "dBm", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
 
-	uiFormatSUnits(buf, sizeof(buf), dbm);
+	emcomSUnits(dbm, buf, sizeof(buf));
 	displayThemeApply(((dbm > SMETER_S9) ? THEME_ITEM_FG_RSSI_BAR_S9P : THEME_ITEM_FG_RSSI_BAR), THEME_ITEM_BG);
 	displayPrintCore((DISPLAY_SIZE_X - 3 - (int16_t)(strlen(buf) * 8)), 32, buf, FONT_SIZE_3, TEXT_ALIGN_LEFT, false);
 
@@ -917,11 +920,11 @@ static int16_t rssiGraphYPos(int dbm, int16_t y, int16_t h)
 	return (int16_t)((y + (h - 1)) - (((dbm - GRAPH_DBM_FLOOR) * (h - 1)) / (GRAPH_DBM_CEIL - GRAPH_DBM_FLOOR)));
 }
 
-static void rssiGraphDottedHLine(int16_t x, int16_t y, int16_t w, int16_t step)
+static void rssiGraphDashedHLine(int16_t x, int16_t y, int16_t w, int16_t step, int16_t length)
 {
 	for (int16_t i = 0; i < w; i += step)
 	{
-		displayDrawFastHLine((x + i), y, 1, true);
+		displayDrawFastHLine((x + i), y, length, true);
 	}
 }
 
@@ -934,7 +937,6 @@ static void rssiGraphDraw(int16_t y, int16_t h)
 {
 	const int16_t x = GRAPH_X_POS;
 	const int16_t w = GRAPH_WIDTH;
-
 
 	displayThemeResetToDefault();
 	displayFillRect(0, y, DISPLAY_SIZE_X, h, true);
@@ -959,7 +961,7 @@ static void rssiGraphDraw(int16_t y, int16_t h)
 		{
 			int16_t ly = rssiGraphYPos(levels[i].dbm, y, h);
 
-			rssiGraphDottedHLine(x, ly, w, ((levels[i].label != NULL) ? 3 : 6));
+			rssiGraphDashedHLine(x, ly, w, ((levels[i].label != NULL) ? 3 : 6), 1);
 			if (levels[i].label && ((ly - 3) >= y) && (((ly - 3) + FONT_SIZE_1_HEIGHT) <= (y + h - 1)) && (numLabels < 3))
 			{
 				bool fits = true;
@@ -1061,21 +1063,14 @@ static void rssiGraphDraw(int16_t y, int16_t h)
 	// Fox-hunt max-hold as a dashed line
 	if (foxHuntEnabled && (foxMaxDbm != INT16_MIN))
 	{
-		int16_t my = rssiGraphYPos(foxMaxDbm, y, h);
-
 		displayThemeApply(THEME_ITEM_FG_DEFAULT, THEME_ITEM_BG);
-		for (int16_t i = 0; i < w; i += 6)
-		{
-			displayDrawFastHLine((x + i), my, 3, true);
-		}
+		rssiGraphDashedHLine(x, rssiGraphYPos(foxMaxDbm, y, h), w, 6, 3);
 	}
 #endif
 
 	// Time span of the whole width, top left (oldest side)
-	char span[12];
 	char keys[28];
-	rssiHistoryFormatSpan(graphScale, (uint16_t)w, RSSI_UPDATE_COUNTER_RELOAD, span, sizeof(span));
-	snprintf(keys, sizeof(keys), "1<%s>3%s", span, (foxHuntEnabled ? "" : "  0 CLR")); // with its keys
+	snprintf(keys, sizeof(keys), "1<%s>3%s", graphSpans[graphScale], (foxHuntEnabled ? "" : "  0 CLR")); // with its keys
 	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
 	displayPrintCore((x + 2), (y + 1), keys, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
 
@@ -1085,7 +1080,6 @@ static void rssiGraphDraw(int16_t y, int16_t h)
 static void rssiGraphChangeScale(int dir)
 {
 	int s = (int)graphScale + dir;
-	char span[8];
 	char buf[SCREEN_LINE_BUFFER_SIZE];
 
 	if ((s < 0) || (s >= RSSI_HISTORY_NUM_SCALES))
@@ -1095,8 +1089,7 @@ static void rssiGraphChangeScale(int dir)
 	}
 
 	graphScale = (uint8_t)s;
-	rssiHistoryFormatSpan(graphScale, GRAPH_WIDTH, RSSI_UPDATE_COUNTER_RELOAD, span, sizeof(span));
-	snprintf(buf, sizeof(buf), "Graph: %s", span);
+	snprintf(buf, sizeof(buf), "Graph: %s", graphSpans[graphScale]);
 	uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1000U, buf, false);
 
 	if (nonVolatileSettings.audioPromptMode >= AUDIO_PROMPT_MODE_VOICE_THRESHOLD)

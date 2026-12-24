@@ -82,6 +82,7 @@ typedef struct
 #define TILE_FAULT      THEME_ITEM_FG_ERROR_NOTIFICATION
 
 #define MENU_TILE_BIT(item)    (1UL << (item))
+#define MENU_TILES_TABLE(table) .tiles = (table), .numTiles = (sizeof(table) / sizeof((table)[0]))
 
 // Geometry of the keypad, for all tile menus
 #define TILE_W            38
@@ -99,7 +100,9 @@ void menuTilesSetLayout(const menuTiles_t *layout); // the same page with other 
 const char *menuTilesTitle(const char *pageTitle);  // call it before the title is drawn
 int  menuTilesItem(int loopOffset);                 // as menuGetMenuOffset(), from MENU_START_ITERATION_VALUE to MENU_TILES_LAST_ITERATION
 #define MENU_TILES_LAST_ITERATION   (MENU_START_ITERATION_VALUE + MENU_TILES_MAX - 1)
-void menuTilesFinish(void);                         // bottom bar, before displayRender()
+void menuTilesClear(void);                          // displayClearBuf() and displayRender() of the pages: not while
+void menuTilesRender(void);                         // the values are counted or drawn over the page
+void menuTilesFinish(void);                         // bottom bar, before menuTilesRender()
 void menuTilesCursorColours(void);                  // for a cursor in the selected row
 void menuTilesInfo(const char *text);               // the line above the soft keys
 bool menuTilesInList(void);
@@ -111,11 +114,28 @@ void menuTilesHandleEvent(uiEvent_t *ev, void (*pageHandler)(uiEvent_t *ev));
 bool menuTilesDrawEntry(int loopOffset, int item, const char *entryText, int32_t optStart);
 // menuSystem.c
 void menuTilesClose(void);     // another menu: no tiles
-bool menuTilesHoldsRender(void); // display driver: a list is being drawn over the page, no displayRender() yet
 void menuTilesTick(uiEvent_t *ev);
 bool menuTilesQuiet(void);     // no voice prompts now
 const char *menuTilesPath(void); // title of the page, on the second page of a tile. NULL: not there
 bool menuTilesOwnTitle(void);  // the title is that of a page with tiles: no "1/22"
+
+// Help (menuHelp.c), on '#': a text for each position of the page
+// A position of the page. key 0: a setting on the second page of the tile before it
+typedef struct
+{
+	char        key;
+	const char *name;
+	int         item;     // entry of the page. Menus: menu number, for the locks and decoders the string number
+	bool        selected;
+} menuHelpItem_t;
+
+// Position n, false: after the last one, or no tiles
+bool menuTilesHelpItem(int n, menuHelpItem_t *help);       // settings
+bool menuDisplayListHelpItem(int n, menuHelpItem_t *help); // menus
+
+bool menuTilesUseHash(void); // a settings page where '#' is something else
+void menuHelpOpen(void);
+bool menuHelpHandlesEvent(uiEvent_t *ev); // true: the help is on the screen, the menu does not get the event
 
 // In the code of the pages. Without tiles (other radios) they are what the pages did before
 #define MENU_PAGE_OPEN(layout)        menuTilesOpen(layout)
@@ -126,6 +146,11 @@ bool menuTilesCounting(void);
 #define MENU_PAGE_LAST_ITERATION      MENU_TILES_LAST_ITERATION
 #define MENU_PAGE_ITEM(numItems, i)   menuTilesItem(i)
 #define MENU_PAGE_FINISH()            menuTilesFinish()
+#define MENU_PAGE_CLEAR()             menuTilesClear()
+#define MENU_PAGE_RENDER()            menuTilesRender()
+#define MENU_PAGE_IS_LIST()           menuTilesInList()          // the entry has its line, with a cursor
+#define MENU_PAGE_IS_SELECTING()      menuTilesSelectingItem()
+#define MENU_PAGE_CURSOR_COLOURS()    menuTilesCursorColours()
 #define MENU_PAGE_EVENT(ev, handler)  menuTilesHandleEvent(ev, handler)
 #else
 #define MENU_PAGE_OPEN(layout)
@@ -134,6 +159,11 @@ bool menuTilesCounting(void);
 #define MENU_PAGE_LAST_ITERATION      MENU_END_ITERATION_VALUE
 #define MENU_PAGE_ITEM(numItems, i)   menuGetMenuOffset(numItems, i)
 #define MENU_PAGE_FINISH()
+#define MENU_PAGE_CLEAR()             displayClearBuf()
+#define MENU_PAGE_RENDER()            displayRender()
+#define MENU_PAGE_IS_LIST()           true
+#define MENU_PAGE_IS_SELECTING()      false
+#define MENU_PAGE_CURSOR_COLOURS()    displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG_MENU_ITEM_SELECTED)
 #define MENU_PAGE_EVENT(ev, handler)  handler(ev)
 #endif
 #endif

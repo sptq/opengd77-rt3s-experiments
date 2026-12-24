@@ -38,7 +38,4 @@ rssiHistoryColumnType_t rssiHistoryGetColumn(uint8_t scale, uint16_t age, int *m
 // Columns that hold data or gaps at this scale (the in-progress one included).
 uint16_t rssiHistoryColumnCount(uint8_t scale);
 
-// Time span of 'columns' columns at this scale, as a short text: "30s", "2m30", "15m", "1h20".
-void rssiHistoryFormatSpan(uint8_t scale, uint16_t columns, uint32_t sampleIntervalMs, char *buf, int bufLen);
-
 #endif

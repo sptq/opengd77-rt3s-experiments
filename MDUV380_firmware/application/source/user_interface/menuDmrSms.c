@@ -19,7 +19,6 @@
  * strictly forbidden (see license.txt).
  */
 #include "user_interface/uiGlobals.h"
-#include "user_interface/uiFormat.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiUtilities.h"
 #include "user_interface/uiLocalisation.h"
@@ -97,7 +96,22 @@ static void ageString(uint32_t t, char *buf, size_t size)
 	}
 
 	s = (now - t);
-	uiFormatAge(buf, size, s);
+	if (s < 60U)
+	{
+		snprintf(buf, size, "%us", (unsigned)s);
+	}
+	else if (s < 3600U)
+	{
+		snprintf(buf, size, "%um", (unsigned)(s / 60U));
+	}
+	else if (s < 86400U)
+	{
+		snprintf(buf, size, "%uh", (unsigned)(s / 3600U));
+	}
+	else
+	{
+		snprintf(buf, size, "%ud", (unsigned)(s / 86400U));
+	}
 }
 
 static void timeString(uint32_t t, char *buf, size_t size)

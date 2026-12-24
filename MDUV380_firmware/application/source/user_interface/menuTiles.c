@@ -1,24 +1,11 @@
 /*
- * Fork: Decoders screen (main menu > Decoders), by Marcin SP7TQ. The tone decoders that run on
- * the FM RX audio next to the APRS decoder (functions/aprsRx.c, toneRxDecoders.c), one view each,
- * cycled with '#':
- *   DTMF  decoded digits (large font), sequences also go to the event log
- *   CW    decoded text, speed and tone
- *   STQC  Digitex / Platan selcalls (receive only): address / command and the tones as sent
- * '0' clears the current view. The capture runs while this screen is open (as on APRS RX) and,
- * with APRS RX in the background, all the time.
- *
- * Use of this source code or binary releases for commercial purposes is
- * strictly forbidden (see license.txt).
+ * Fork: menus as tiles in the geometry of the keypad, see menuTiles.h
  */
-
-// Fork: menus as tiles in the geometry of the keypad, see menuTiles.h
 #include <string.h>
 #include "user_interface/uiGlobals.h"
 #include "user_interface/uiUtilities.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/menuTiles.h"
-#include "user_interface/menuHelp.h"
 #include "functions/sound.h"
 
 #if defined(HAS_MENU_TILES)
@@ -45,7 +32,7 @@ static uint16_t valueHash;               // did a key change the value?
 
 // The values of the selected entry, see showValues()
 static bool counting;                    // stepping through them: nothing is drawn, said or done on the hardware
-static bool hold;                        // the screen is not complete yet: displayRender() waits
+static bool hold;                        // the screen is not complete yet: menuTilesRender() waits
 static bool quiet;                       // no voice prompts
 static bool boxShown;
 static uint32_t boxMs;
@@ -124,13 +111,6 @@ void menuTilesSoftKeys(const char *green, bool arrows, const char *red)
 		displayFillTriangle(up, y, (up - 5), (y + 5), (up + 5), (y + 5), true);
 		displayFillTriangle(down, (y + 5), (down - 5), y, (down + 5), y, true);
 	}
-	displayThemeResetToDefault();
-}
-
-void menuTilesInfo(const char *text)
-{
-	displayThemeApply(THEME_ITEM_FG_MENU_NAME, THEME_ITEM_BG);
-	displayPrintCore(4, TILE_INFO_Y, text, FONT_SIZE_3, TEXT_ALIGN_LEFT, false);
 	displayThemeResetToDefault();
 }
 
@@ -312,9 +292,20 @@ const char *menuTilesTitle(const char *pageTitle)
 	return pageTitle;
 }
 
-bool menuTilesHoldsRender(void)
+void menuTilesClear(void)
 {
-	return (hold || counting);
+	if (counting == false)
+	{
+		displayClearBuf();
+	}
+}
+
+void menuTilesRender(void)
+{
+	if ((hold || counting) == false)
+	{
+		displayRender();
+	}
 }
 
 bool menuTilesQuiet(void)
@@ -414,6 +405,11 @@ static void drawText(int16_t x, int16_t y, const char *text, ucFont_t font, them
 	displayThemeApply(colour, THEME_ITEM_BG);
 	displayPrintCore(x, y, text, font, TEXT_ALIGN_LEFT, (selected && selectionIsInverse()));
 	displayThemeResetToDefault();
+}
+
+void menuTilesInfo(const char *text)
+{
+	drawText(4, TILE_INFO_Y, text, FONT_SIZE_3, THEME_ITEM_FG_MENU_NAME, false);
 }
 
 static void fill(int16_t x, int16_t y, int16_t w, int16_t h, themeItem_t colour)
@@ -639,13 +635,6 @@ static void sendKey(char key)
 	page(&k);
 }
 
-static void sendRedraw(void)
-{
-	uiEvent_t r = { .events = FUNCTION_EVENT, .function = FUNC_REDRAW, .hasEvent = true };
-
-	page(&r);
-}
-
 // Turns the knob until the value does not change any more. Returns the number of steps, below 0: too many
 static int walk(char key, uint32_t start)
 {
@@ -694,6 +683,7 @@ static void drawBox(int at, int last, const uint8_t *first)
 	int rows = SAFE_MIN(BOX_ROWS, (last + 1));
 	int top = CLAMP((at - (rows / 2)), 0, (last + 1 - rows));
 	bool outside = ((selectedColumn == 0) || (selectedColumn == 3));
+	uiEvent_t r = { .events = FUNCTION_EVENT, .function = FUNC_REDRAW, .hasEvent = true };
 
 	box.w = (uint8_t)SAFE_MIN(((box.longest * 6) + 10), (outside ? 117 : 78)); // the selected tile stays visible
 	box.x = (uint8_t)((selectedColumn < 2) ? (DISPLAY_SIZE_X - 2 - box.w) : 2);
@@ -703,7 +693,7 @@ static void drawBox(int at, int last, const uint8_t *first)
 	copyState((uint8_t *)first, true);
 	box.current = (int16_t)(at - top);
 	box.row = (int16_t)-top;
-	sendRedraw();
+	page(&r);
 	for (box.row++; box.row < rows; box.row++)
 	{
 		sendKey(KEY_RIGHT);
@@ -777,7 +767,15 @@ bool menuTilesUseHash(void)
 	return ((layout != NULL) && (listView || (layout->numTiles == MENU_TILES_MAX))); // second page: types a value
 }
 
-// See menuHelp.h
+static bool setHelpItem(menuHelpItem_t *help, int item, char key, const char *name)
+{
+	help->item = item;
+	help->key = key;
+	help->name = name;
+	help->selected = (item == menuDataGlobal.currentItemIndex);
+	return (item >= 0);
+}
+
 bool menuTilesHelpItem(int n, menuHelpItem_t *help)
 {
 	if ((layout == NULL) || isTypingLine() || isQuickkeyView())
@@ -786,11 +784,7 @@ bool menuTilesHelpItem(int n, menuHelpItem_t *help)
 	}
 	if (listView)
 	{
-		help->item = itemAt(n);
-		help->key = menuTilesKey(n);
-		help->name = rowName(help->item);
-		help->selected = (help->item == menuDataGlobal.currentItemIndex);
-		return (help->item >= 0);
+		return setHelpItem(help, itemAt(n), menuTilesKey(n), rowName(itemAt(n)));
 	}
 	for (int t = 0; t < layout->numTiles; t++)
 	{
@@ -798,11 +792,9 @@ bool menuTilesHelpItem(int n, menuHelpItem_t *help)
 		{
 			if (n-- == 0)
 			{
-				help->item = layout->tiles[t].items[i];
-				help->key = ((i == 0) ? menuTilesKey(t) : ' ');
-				help->name = ((i == 0) ? layout->tiles[t].name : rowName(help->item));
-				help->selected = (help->item == menuDataGlobal.currentItemIndex);
-				return true;
+				int item = layout->tiles[t].items[i];
+
+				return ((i == 0) ? setHelpItem(help, item, menuTilesKey(t), layout->tiles[t].name) : setHelpItem(help, item, ' ', rowName(item)));
 			}
 		}
 	}

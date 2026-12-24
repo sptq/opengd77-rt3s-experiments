@@ -1,7 +1,6 @@
 /*
  * Fork (SP7TQ): signal strength history for the RSSI screen graph. See rssiHistory.h
  */
-#include <stdio.h>
 #include "functions/rssiHistory.h"
 
 // One column is stored in 12 bits: the highest and the lowest level in steps of 2 dB from RSSI_HISTORY_MIN_DBM.
@@ -194,48 +193,4 @@ rssiHistoryColumnType_t rssiHistoryGetColumn(uint8_t scale, uint16_t age, int *m
 	*minDbm = decode(c & 0x3F);
 	*maxDbm = decode(c >> 6);
 	return RSSI_HISTORY_COLUMN_DATA;
-}
-
-void rssiHistoryFormatSpan(uint8_t scale, uint16_t columns, uint32_t sampleIntervalMs, char *buf, int bufLen)
-{
-	uint32_t secs = (((uint32_t)columns * rssiHistorySamplesPerColumn(scale) * sampleIntervalMs) + 500U) / 1000U;
-
-	if (secs < 120)
-	{
-		snprintf(buf, bufLen, "%us", (unsigned)secs);
-	}
-	else if (secs < 3600)
-	{
-		uint32_t m = secs / 60;
-		uint32_t s = secs % 60;
-
-		// rounded to 10 s, "2m30"; whole minutes "15m"
-		s = ((s + 5) / 10) * 10;
-		if (s == 60)
-		{
-			m++;
-			s = 0;
-		}
-		if (s == 0)
-		{
-			snprintf(buf, bufLen, "%um", (unsigned)m);
-		}
-		else
-		{
-			snprintf(buf, bufLen, "%um%02u", (unsigned)m, (unsigned)s);
-		}
-	}
-	else
-	{
-		uint32_t m = (secs + 30) / 60;
-
-		if ((m % 60) == 0)
-		{
-			snprintf(buf, bufLen, "%uh", (unsigned)(m / 60));
-		}
-		else
-		{
-			snprintf(buf, bufLen, "%uh%02u", (unsigned)(m / 60), (unsigned)(m % 60));
-		}
-	}
 }

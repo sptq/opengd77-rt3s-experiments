@@ -2,21 +2,8 @@
 #include <stdlib.h>
 #define NEAR(a, b) (abs((a) - (b)) <= 1) // stored in steps of 2 dB
 #include <stdio.h>
-#include <string.h>
 
 #include "functions/rssiHistory.h"
-
-static void checkSpan(uint8_t scale, uint16_t cols, const char *expected)
-{
-	char buf[16];
-
-	rssiHistoryFormatSpan(scale, cols, 200, buf, sizeof(buf));
-	if (strcmp(buf, expected) != 0)
-	{
-		printf("span scale %u cols %u: got '%s' expected '%s'\n", scale, cols, buf, expected);
-		assert(0);
-	}
-}
 
 int main(void)
 {
@@ -98,15 +85,6 @@ int main(void)
 	}
 	assert(rssiHistoryColumnCount(3) == 1);
 	assert(rssiHistoryGetColumn(3, 0, &mn, &mx) == RSSI_HISTORY_COLUMN_DATA && NEAR(mn, -120) && NEAR(mx, -50));
-
-	// span labels (200 ms samples)
-	checkSpan(0, 150, "30s");
-	checkSpan(1, 150, "2m30");
-	checkSpan(2, 150, "15m");
-	checkSpan(3, 150, "1h15");
-	checkSpan(3, 120, "1h");
-	checkSpan(0, 30, "6s");
-	checkSpan(2, 30, "3m");
 
 	puts("rssi history: all passed");
 	return 0;

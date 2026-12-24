@@ -492,8 +492,7 @@ _Static_assert(NUM_CONTACT_LIST_QUICK_MENU_ITEMS == 3, "a new entry needs a plac
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	MENU_TILES_TABLE(pageTilesTable),
 	.noQuickkeys = true,
 	.picks = (MENU_TILE_BIT(CONTACT_LIST_QUICK_MENU_SELECT) |
 			MENU_TILE_BIT(CONTACT_LIST_QUICK_MENU_EDIT) |
@@ -516,7 +515,7 @@ static void updateSubMenuScreen(void)
 
 	voicePromptsInit();
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 
 	codeplugUtilConvertBufToString((contactListType == MENU_CONTACT_LIST_CONTACT_DIGITAL) ? contactListContactData.name : contactListDTMFContactData.name, buf, 16);
 	menuDisplayTitle(MENU_PAGE_TITLE(buf));
@@ -569,7 +568,7 @@ static void updateSubMenuScreen(void)
 	}
 
 	MENU_PAGE_FINISH();
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleSubMenuEvent(uiEvent_t *ev)

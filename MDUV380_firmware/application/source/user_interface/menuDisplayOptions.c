@@ -188,8 +188,7 @@ _Static_assert(NUM_DISPLAY_MENU_ITEMS == 22, "a new entry needs a place in pageT
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	MENU_TILES_TABLE(pageTilesTable),
 	.rowNames = rowNames,
 	.toggles = (MENU_TILE_BIT(DISPLAY_AUTO_NIGHT) | MENU_TILE_BIT(DISPLAY_MENU_SCREEN_INVERT) | MENU_TILE_BIT(DISPLAY_EMCOM_PALETTE) |
 			MENU_TILE_BIT(DISPLAY_TYPE_STYLE) | MENU_TILE_BIT(DISPLAY_TIME_IN_HEADER) | MENU_TILE_BIT(DISPLAY_BATTERY_UNIT_IN_HEADER) |
@@ -249,7 +248,7 @@ static void updateScreen(bool isFirstRun)
 	voicePrompt_t rightSideUnitsPrompt;
 	const char *rightSideUnitsStr;
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->display_options));
 
 	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
@@ -526,7 +525,7 @@ static void updateScreen(bool isFirstRun)
 	}
 
 	MENU_PAGE_FINISH();
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)

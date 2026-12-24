@@ -9,7 +9,6 @@
  */
 #include <math.h>
 #include "user_interface/uiGlobals.h"
-#include "user_interface/uiFormat.h"
 #include "functions/trx.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiUtilities.h"
@@ -205,12 +204,12 @@ static void aprsMonDrawHint(const char *line1, const char *line2)
 }
 
 // Small filled field with the text in the background colour ("chip")
-// Bottom bar (as the EMCOM footer): text on the left, optional chip on the right
 static int16_t aprsMonChip(int16_t x, int16_t y, const char *text, themeItem_t colour)
 {
 	return emcomUiChip(x, y, text, colour, EMCOM_CHIP_SOLID, false);
 }
 
+// Bottom bar (as the EMCOM footer): text on the left, optional chip on the right
 static void aprsMonFooter(const char *text, const char *chip, themeItem_t chipColour)
 {
 	emcomUiKeyBar(text);
@@ -1301,8 +1300,8 @@ static void aprsMonDraw(void)
 	menuDisplayTitleCounter("APRS", line);
 
 	int16_t sy = APRS_MON_STATUS_Y;
-	int16_t x = rxStrip();
-	int16_t freqX = rxStripFrequency();
+	int16_t x = emcomUiRxStrip();
+	int16_t freqX = emcomUiRxFrequency();
 
 	aprsBeaconWait_t bcnWait = aprsBeaconingWaitReason();
 	if (unread != 0)

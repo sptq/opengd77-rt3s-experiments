@@ -197,17 +197,9 @@ menuStatus_t menuChannelDetails(uiEvent_t *ev, bool isFirstRun)
 
 static void updateCursor(bool moved)
 {
-	if ((uiDataGlobal.currentSelectedChannelNumber != CH_DETAILS_VFO_CHANNEL)
-#if defined(HAS_MENU_TILES)
-			&& menuTilesInList()
-#endif
-	)
+	if ((uiDataGlobal.currentSelectedChannelNumber != CH_DETAILS_VFO_CHANNEL) && MENU_PAGE_IS_LIST())
 	{
-#if defined(HAS_MENU_TILES)
-		menuTilesCursorColours();
-#else
-		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG_MENU_ITEM_SELECTED);
-#endif
+		MENU_PAGE_CURSOR_COLOURS();
 
 		switch (menuDataGlobal.currentItemIndex)
 		{
@@ -323,7 +315,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 	voicePrompt_t rightSideUnitsPrompt;
 	const char *rightSideUnitsStr;
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 
 #if defined(HAS_MENU_TILES)
 	menuTilesSetLayout(tilesForMode());
@@ -371,11 +363,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 	}
 	else
 	{
-#if defined(HAS_MENU_TILES)
-		keypadAlphaEnable = ((menuDataGlobal.currentItemIndex == CH_DETAILS_NAME) && menuTilesInList());
-#else
-		keypadAlphaEnable = (menuDataGlobal.currentItemIndex == CH_DETAILS_NAME);
-#endif
+		keypadAlphaEnable = ((menuDataGlobal.currentItemIndex == CH_DETAILS_NAME) && MENU_PAGE_IS_LIST());
 
 		for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 		{
@@ -900,7 +888,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 		MENU_PAGE_FINISH();
 	}
 
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void updateFrequency(int frequency)
@@ -965,36 +953,34 @@ static const menuTileState_t pageState[] MENU_TILE_CONST =
 	{ NULL, 0 }
 };
 
+#define CHANNEL_TILES_1_TO_3 \
+	{ "Name",   { CH_DETAILS_NAME, MENU_TILE_END } }, \
+	{ "RxFreq", { CH_DETAILS_RXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } }, \
+	{ "TxFreq", { CH_DETAILS_TXFREQ, CH_DETAILS_SHIFT, MENU_TILE_END } }
+#define CHANNEL_TILES_FROM_7 \
+	{ "Power",  { CH_DETAILS_POWER, MENU_TILE_END } }, \
+	{ "Scan",   { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } }, \
+	{ "APRS",   { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } }, \
+	{ "TX",     { CH_DETAILS_RXONLY, CH_DETAILS_TOT, CH_DETAILS_VOX, MENU_TILE_END } }, \
+	{ "Mode",   { CH_DETAILS_MODE, MENU_TILE_END } }, \
+	{ "More",   { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } }
+
 static const menuTile_t tilesFM[] MENU_TILE_CONST =
 {
-	{ "Name",   { CH_DETAILS_NAME, MENU_TILE_END } },
-	{ "RxFreq", { CH_DETAILS_RXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } },
-	{ "TxFreq", { CH_DETAILS_TXFREQ, CH_DETAILS_SHIFT, MENU_TILE_END } },
+	CHANNEL_TILES_1_TO_3,
 	{ "Tones",  { CH_DETAILS_TXCSS, CH_DETAILS_RXCSS, MENU_TILE_END } },
 	{ "SQL",    { CH_DETAILS_SQUELCH, MENU_TILE_END } },
 	{ "BW",     { CH_DETAILS_BANDWIDTH, MENU_TILE_END } },
-	{ "Power",  { CH_DETAILS_POWER, MENU_TILE_END } },
-	{ "Scan",   { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } },
-	{ "APRS",   { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } },
-	{ "TX",     { CH_DETAILS_RXONLY, CH_DETAILS_TOT, CH_DETAILS_VOX, MENU_TILE_END } },
-	{ "Mode",   { CH_DETAILS_MODE, MENU_TILE_END } },
-	{ "More",   { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } },
+	CHANNEL_TILES_FROM_7
 };
 
 static const menuTile_t tilesDMR[] MENU_TILE_CONST =
 {
-	{ "Name",   { CH_DETAILS_NAME, MENU_TILE_END } },
-	{ "RxFreq", { CH_DETAILS_RXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } },
-	{ "TxFreq", { CH_DETAILS_TXFREQ, CH_DETAILS_SHIFT, MENU_TILE_END } },
+	CHANNEL_TILES_1_TO_3,
 	{ "Call",   { CH_DETAILS_DMR_CC, CH_DETAILS_DMR_TS, CH_DETAILS_RXGROUP, CH_DETAILS_CONTACT, MENU_TILE_END } },
 	{ "ID",     { CH_DETAILS_DMRID, CH_DETAILS_DMR_FORCE_DMO, MENU_TILE_END } },
 	{ "TA",     { CH_DETAILS_TA_TX_TS1, CH_DETAILS_TA_TX_TS2, MENU_TILE_END } },
-	{ "Power",  { CH_DETAILS_POWER, MENU_TILE_END } },
-	{ "Scan",   { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } },
-	{ "APRS",   { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } },
-	{ "TX",     { CH_DETAILS_RXONLY, CH_DETAILS_TOT, CH_DETAILS_VOX, MENU_TILE_END } },
-	{ "Mode",   { CH_DETAILS_MODE, MENU_TILE_END } },
-	{ "More",   { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } },
+	CHANNEL_TILES_FROM_7
 };
 _Static_assert(NUM_CH_DETAILS_ITEMS == 30, "a new entry needs a place in tilesFM / tilesDMR");
 
@@ -1083,7 +1069,7 @@ static bool tileValue(int tile, char *buf, size_t size)
 			return false;
 
 		case 6:
-			if (uiDataGlobal.currentSelectedChannelNumber == CH_DETAILS_VFO_CHANNEL) // always the master power
+			if (uiDataGlobal.currentSelectedChannelNumber == CH_DETAILS_VFO_CHANNEL) // always the main power
 			{
 				snprintf(buf, size, "%s%s", getPowerLevel(nonVolatileSettings.txPowerLevel), getPowerLevelUnit(nonVolatileSettings.txPowerLevel));
 				return true;
@@ -1191,9 +1177,8 @@ static const char *tileHint(int item)
 
 #define CHANNEL_TILES(table) \
 { \
-	.tiles = (table), \
+	MENU_TILES_TABLE(table), \
 	.state = pageState, \
-	.numTiles = MENU_TILES_MAX, \
 	.rowNames = rowNames, \
 	.toggles = CHANNEL_TOGGLES, \
 	.typed = CHANNEL_TYPED, \
@@ -1253,7 +1238,7 @@ static void handleTilesEvent(uiEvent_t *ev)
 
 	if (isKey && menuTilesInList())
 	{
-		if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuDataGlobal.currentItemIndex != CH_DETAILS_NAME) && (menuDataGlobal.currentItemIndex < 32) && (CHANNEL_TYPED & MENU_TILE_BIT(menuDataGlobal.currentItemIndex)))
+		if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuDataGlobal.currentItemIndex != CH_DETAILS_NAME) && (CHANNEL_TYPED & MENU_TILE_BIT(menuDataGlobal.currentItemIndex)))
 		{
 			freqEnterReset();
 			coordinateIsNeg = false;
@@ -1296,11 +1281,7 @@ static void handleEvent(uiEvent_t *ev)
 	{
 		if (ev->function == FUNC_REDRAW)
 		{
-#if defined(HAS_MENU_TILES)
-			updateScreen(false, menuTilesSelectingItem());
-#else
-			updateScreen(false, false);
-#endif
+			updateScreen(false, MENU_PAGE_IS_SELECTING());
 			return;
 		}
 		else if ((QUICKKEY_TYPE(ev->function) == QUICKKEY_MENU) && (QUICKKEY_ENTRYID(ev->function) < NUM_CH_DETAILS_ITEMS))

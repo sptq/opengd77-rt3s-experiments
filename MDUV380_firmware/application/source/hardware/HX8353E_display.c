@@ -41,7 +41,6 @@
 #include "user_interface/uiEmcom.h"
 #include "utils.h"
 #include "stm32f4xx_hal.h"
-#include "user_interface/menuTiles.h"
 
 // number representing the maximum angle (e.g. if 100, then if you pass in start=0 and end=50, you get a half circle)
 // this can be changed with setArcParams function at runtime
@@ -102,12 +101,6 @@ void displayRenderWithoutNotification(void)
 
 void displayRender(void)
 {
-#if defined(HAS_MENU_TILES)
-	if (menuTilesHoldsRender())
-	{
-		return;
-	}
-#endif
 	if (uiNotificationIsVisible())
 	{
 		uiNotificationRefresh();
@@ -334,12 +327,6 @@ int displayPrintCoreDoubleHeight(int16_t xPos, int16_t yPos, const char *szMsg, 
 
 void displayClearBuf(void)
 {
-#if defined(HAS_MENU_TILES)
-	if (menuTilesCounting())
-	{
-		return;
-	}
-#endif
 	// may be able to do this using DMA
 	for(int i = 0; i < DISPLAY_SIZE_X * DISPLAY_SIZE_Y; i++)
 	{

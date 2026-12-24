@@ -219,8 +219,7 @@ static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	MENU_TILES_TABLE(pageTilesTable),
 	.picks = (MENU_TILE_BIT(0) |
 			MENU_TILE_BIT(1)),
 	.value = tileValue
@@ -268,7 +267,7 @@ static void updateScreen(bool isFirstRun)
 {
 	int mNum = 0;
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 	menuDisplayTitle(MENU_PAGE_TITLE(currentLanguage->language));
 
 	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
@@ -310,7 +309,7 @@ static void updateScreen(bool isFirstRun)
 	}
 
 	MENU_PAGE_FINISH();
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)

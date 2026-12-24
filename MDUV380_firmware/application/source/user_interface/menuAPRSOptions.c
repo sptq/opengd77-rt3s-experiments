@@ -465,9 +465,8 @@ _Static_assert(NUM_APRS_MENU_ITEMS == 16, "a new entry needs a place in pageTile
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
+	MENU_TILES_TABLE(pageTilesTable),
 	.state = pageState,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.rowNames = rowNames,
 	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(OPTIONS_MENU_APRS_LOCATION) | MENU_TILE_BIT(OPTIONS_MENU_APRS_DECAY) | MENU_TILE_BIT(OPTIONS_MENU_APRS_COMPRESSED)),
@@ -548,7 +547,7 @@ static void updateScreen(bool isFirstRun)
 	}
 #endif
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->aprs_options));
 
 	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
@@ -830,7 +829,7 @@ static void updateScreen(bool isFirstRun)
 	}
 
 	MENU_PAGE_FINISH();
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)

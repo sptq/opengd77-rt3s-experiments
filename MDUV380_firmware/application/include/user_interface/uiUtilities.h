@@ -351,4 +351,8 @@ uint32_t cpuGetPackage(void);
 int32_t cpuGetFlashSize(void);
 #endif
 
+// Fork: texts that several screens show
+void uiFormatAge(char *buf, size_t size, uint32_t secs);           // "45s", "3m", "2h", "4d"
+void uiFormatFrequency(char *buf, size_t size, uint32_t freq);     // 10 Hz units: "145.600", "145.6125"
+
 #endif

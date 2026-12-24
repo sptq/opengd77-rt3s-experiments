@@ -112,8 +112,7 @@ static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
+	MENU_TILES_TABLE(pageTilesTable),
 	.picks = (MENU_TILE_BIT(DAY) |
 			MENU_TILE_BIT(NIGHT)),
 	.greenKey = tileGreenKey
@@ -157,7 +156,7 @@ static void updateScreen(bool isFirstRun)
 	char buf[SCREEN_LINE_BUFFER_SIZE];
 	const char *leftSide = NULL;// initialize to please the compiler
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 	menuDisplayTitle(MENU_PAGE_TITLE(currentLanguage->theme_chooser));
 
 	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
@@ -213,7 +212,7 @@ static void updateScreen(bool isFirstRun)
 	}
 
 	MENU_PAGE_FINISH();
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)

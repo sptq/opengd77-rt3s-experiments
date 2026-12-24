@@ -3256,9 +3256,8 @@ _Static_assert(NUM_VFO_SCREEN_QUICK_MENU_ITEMS == 13, "a new entry needs a place
 
 static const menuTiles_t pageTiles MENU_TILE_CONST =
 {
-	.tiles = pageTilesTable,
+	MENU_TILES_TABLE(pageTilesTable),
 	.state = pageState,
-	.numTiles = (sizeof(pageTilesTable) / sizeof(pageTilesTable[0])),
 	.rowNames = rowNames,
 	.colour = tileColour,
 	.toggles = (MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_VFO_A_B) | MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_DMR_CC_SCAN) | MENU_TILE_BIT(VFO_SCREEN_QUICK_MENU_FILTER_DMR_TS) |
@@ -3423,7 +3422,7 @@ static void updateQuickMenuScreen(bool isFirstRun)
 	char rightSideVar[SCREEN_LINE_BUFFER_SIZE];
 	int prompt;// For voice prompts
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->quick_menu));
 
 	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
@@ -3624,7 +3623,7 @@ static void updateQuickMenuScreen(bool isFirstRun)
 		}
 	}
 	MENU_PAGE_FINISH();
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleQuickMenuEvent(uiEvent_t *ev)

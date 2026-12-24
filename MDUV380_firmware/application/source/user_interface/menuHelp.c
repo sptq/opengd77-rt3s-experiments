@@ -1,9 +1,8 @@
 /*
- * Fork: see menuHelp.h. The texts of all pages are here, this file is in the flash after the codec (linker script)
+ * Fork: the help. The texts of all pages are here, this file is in the flash after the codec (linker script)
  */
 #include <stdio.h>
 #include <string.h>
-#include "user_interface/menuHelp.h"
 #include "user_interface/menuTiles.h"
 #include "functions/aprs.h"
 #include "functions/fieldData.h"

@@ -12,7 +12,6 @@
  * strictly forbidden (see license.txt).
  */
 #include "user_interface/uiGlobals.h"
-#include "user_interface/uiFormat.h"
 #include "functions/trx.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiUtilities.h"
@@ -45,55 +44,6 @@ static decView_t decView = DEC_VIEW_DTMF;
 static uint32_t decLastDraw;
 static uint32_t decToneSerial;
 static uint32_t decStqcSerial;
-
-int16_t rxStripFrequency(void)
-{
-	char buf[12];
-
-	uiFormatFrequency(buf, sizeof(buf), currentChannelData->rxFreq);
-	return (int16_t)(DISPLAY_SIZE_X - 3 - emcomUiText((DISPLAY_SIZE_X - 3), (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1, THEME_ITEM_FG_RX_FREQ, true));
-}
-
-const char *rxStateText(const aprsRxStatus_t *rx, themeItem_t *colour)
-{
-	if (rx->state == APRS_RX_STATE_LISTENING)
-	{
-		*colour = THEME_ITEM_FG_RSSI_BAR;
-		return "RX";
-	}
-	if ((trxGetMode() == RADIO_MODE_ANALOG) && (rx->state == APRS_RX_STATE_NO_CLOCK))
-	{
-		*colour = THEME_ITEM_FG_TX_COUNTER;
-		return "NO CLK";
-	}
-	*colour = THEME_ITEM_FG_RSSI_BAR_S9P;
-	return ((trxGetMode() != RADIO_MODE_ANALOG) ? "FM ONLY" : "PAUSE");
-}
-
-int16_t rxStrip(void)
-{
-	aprsRxStatus_t st;
-	themeItem_t colour;
-	int16_t y = (EMCOM_UI_STRIP_Y + 2);
-
-	aprsRxGetStatus(&st);
-	const char *state = rxStateText(&st, &colour);
-
-	emcomUiStrip();
-	int16_t x = (int16_t)(2 + emcomUiChip(2, y, state, colour, EMCOM_CHIP_SOLID, false) + 4);
-
-	if (st.state == APRS_RX_STATE_LISTENING)
-	{
-		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_HEADER_TEXT); // audio level
-		displayDrawRect(x, (y + 1), 22, 6, true);
-		displayThemeApply(THEME_ITEM_FG_RSSI_BAR, THEME_ITEM_BG_HEADER_TEXT);
-		displayFillRect((x + 1), (y + 2), (int16_t)((st.levelPercent * 20U) / 100U), 4, false);
-		x += 26;
-	}
-	rxStripFrequency();
-	emcomUiDivider(EMCOM_UI_STRIP_Y + EMCOM_UI_STRIP_H);
-	return x;
-}
 
 // Empty view: a heading and a hint (on a DMR channel: the radio must be on FM)
 static void decHint(const char *line1, const char *line2)
@@ -233,7 +183,7 @@ static void decDraw(void)
 	snprintf(line, sizeof(line), "%d/%d", (int)(decView + 1), (int)DEC_VIEW_MAX);
 	menuDisplayTitleCounter(titles[decView], line);
 
-	int16_t x = rxStrip();
+	int16_t x = emcomUiRxStrip();
 	snprintf(line, sizeof(line), "%ddBm", trxGetRSSIdBm(RADIO_DEVICE_PRIMARY));
 	emcomUiText(x, DEC_STATUS_Y, line, FONT_SIZE_1, THEME_ITEM_FG_HEADER_TEXT, false);
 
@@ -361,7 +311,7 @@ static void decExitCallback(void *data)
 	aprsRxSetMonitor(false);
 }
 
-// The name of each view (0: none), for the quickkey of the view that is shown
+// The name of each view: its entry in the Data menu, and its quickkey
 static const int8_t decViewString[DEC_VIEW_MAX] =
 {
 	[DEC_VIEW_DTMF] = MENU_STRING_DECODER_DTMF,
@@ -372,19 +322,12 @@ static const int8_t decViewString[DEC_VIEW_MAX] =
 // Fork: the Data menu has one entry per decoder
 void menuDecodersSelectView(int stringOffset)
 {
-	switch (stringOffset)
+	for (int v = 0; v < DEC_VIEW_MAX; v++)
 	{
-		case MENU_STRING_DECODER_DTMF:
-			decView = DEC_VIEW_DTMF;
-			break;
-		case MENU_STRING_DECODER_CW:
-			decView = DEC_VIEW_CW;
-			break;
-		case MENU_STRING_DECODER_STQC:
-			decView = DEC_VIEW_STQC;
-			break;
-		default:
-			break;
+		if (decViewString[v] == stringOffset)
+		{
+			decView = (decView_t)v;
+		}
 	}
 }
 
