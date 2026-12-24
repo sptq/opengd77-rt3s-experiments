@@ -3574,6 +3574,19 @@ static bool setQuickkeyFunctionID(char key, uint16_t functionId, bool silent)
 	return false;
 }
 
+static void saveQuickkeyValue(char key, uint16_t functionID)
+{
+	if (setQuickkeyFunctionID(key, functionID, false))
+	{
+		menuDataGlobal.menuOptionsTimeout = -1;// Flag to indicate that a QuickKey has just been set.
+	}
+}
+
+void saveQuickkeyAction(char key, uint8_t action)
+{
+	saveQuickkeyValue(key, QUICKKEY_ACTIONVALUE(action));
+}
+
 void saveQuickkeyMenuIndex(char key, uint8_t menuId, uint8_t entryId, uint8_t function)
 {
 	uint16_t functionID;
@@ -3594,10 +3607,7 @@ void saveQuickkeyMenuIndex(char key, uint8_t menuId, uint8_t entryId, uint8_t fu
 		functionID = QUICKKEY_MENUVALUE(menuId, entryId, function);
 	}
 
-	if (setQuickkeyFunctionID(key, functionID, false))
-	{
-		menuDataGlobal.menuOptionsTimeout = -1;// Flag to indicate that a QuickKey has just been set.
-	}
+	saveQuickkeyValue(key, functionID);
 }
 
 void saveQuickkeyMenuLongValue(char key, uint8_t menuId, uint16_t entryId)
@@ -4827,3 +4837,19 @@ int32_t cpuGetFlashSize(void)
 	return (*(__IO uint16_t *) (0x1FFF7A22));
 }
 #endif
+
+// Fork: texts that several screens show, so that they look the same everywhere
+void uiFormatAge(char *buf, size_t size, uint32_t secs)
+{
+	bool m = (secs >= 60U), h = (secs >= 3600U), d = (secs >= 86400U);
+
+	snprintf(buf, size, "%u%c", (unsigned)(secs / (d ? 86400U : (h ? 3600U : (m ? 60U : 1U)))), (d ? 'd' : (h ? 'h' : (m ? 'm' : 's'))));
+}
+
+void uiFormatFrequency(char *buf, size_t size, uint32_t freq)
+{
+	uint32_t f = (freq / 10U); // 100 Hz
+	bool fine = ((f % 10U) != 0U);
+
+	snprintf(buf, size, "%u.%0*u", (unsigned)(f / 10000U), (fine ? 4 : 3), (unsigned)((f % 10000U) / (fine ? 1U : 10U)));
+}

@@ -31,6 +31,7 @@
 #include "functions/trx.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "user_interface/uiLocalisation.h"
 #include "interfaces/gps.h"
 
@@ -48,6 +49,9 @@ static void cssIncrementFromEvent(uiEvent_t *ev, uint16_t *tone, uint8_t *index,
 static bool saveChanges(uiEvent_t *ev);
 static void resetChannelData(void);
 static void applyShiftOffset(bool increase);
+#if defined(HAS_MENU_TILES)
+static void stepFrequency(uint32_t *frequency, int direction);
+#endif
 static void exitCallback(void *data);
 static void readAprsConfig(void);
 
@@ -64,9 +68,7 @@ static CodeplugChannel_t tmpChannel =  // update a temporary copy of the channel
 static char channelName[SCREEN_LINE_BUFFER_SIZE];
 static int namePos;
 static bool nameInError = false;
-static uint8_t shiftOffsets[] = { 0, 6, 10, 15, 16, 20, 46, 50, 70, 76, 90, 94 };
-static int8_t shiftOffsetMax = (sizeof(shiftOffsets) - 1);
-static int8_t shiftOffsetIndex = 0; // Beware, could be negative;
+static const uint8_t shiftOffsets[] = { 0, 6, 10, 15, 16, 20, 46, 50, 70, 76, 90, 94 };
 static bool coordinateIsNeg = false;
 static CodeplugAPRSConfig_t aprsConfig;
 static bool hasAprsConfig = false;
@@ -113,8 +115,15 @@ enum
 	CH_DETAILS_TA_TX_TS2,
 	CH_DETAILS_APRS_CONFIG,
 	CH_DETAILS_DMR_FORCE_DMO,
+	CH_DETAILS_SHIFT,
 	NUM_CH_DETAILS_ITEMS
 };// The last item in the list is used so that we automatically get a total number of items in the list
+
+#if defined(HAS_MENU_TILES)
+static bool tileTyping = false; // digits type the value, else they select
+static const menuTiles_t *tilesForMode(void);
+static void handleTilesEvent(uiEvent_t *ev);
+#endif
 
 menuStatus_t menuChannelDetails(uiEvent_t *ev, bool isFirstRun)
 {
@@ -125,7 +134,6 @@ menuStatus_t menuChannelDetails(uiEvent_t *ev, bool isFirstRun)
 		menuDataGlobal.numItems = NUM_CH_DETAILS_ITEMS;
 		uiDataGlobal.FreqEnter.index = 0;
 		nameInError = false;
-		shiftOffsetIndex = 0;
 		rootMenuIsVFO = (menuSystemGetRootMenuNumber() == UI_VFO_MODE);
 
 		if (memcmp(tmpChannel.name, CHANNEL_UNSET, 5) == 0) // Check if the channel was already loaded (TX Screen was triggered within this menu)
@@ -160,6 +168,10 @@ menuStatus_t menuChannelDetails(uiEvent_t *ev, bool isFirstRun)
 
 		menuSystemRegisterExitCallback(exitCallback, NULL);
 
+#if defined(HAS_MENU_TILES)
+		tileTyping = false;
+		menuTilesOpen(tilesForMode());
+#endif
 		updateScreen(true, true);
 		updateCursor(true);
 
@@ -173,7 +185,11 @@ menuStatus_t menuChannelDetails(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent || (menuDataGlobal.menuOptionsTimeout > 0))
 		{
+#if defined(HAS_MENU_TILES)
+			handleTilesEvent(ev);
+#else
 			handleEvent(ev);
+#endif
 		}
 	}
 	return menuChannelDetailsExitCode;
@@ -181,9 +197,9 @@ menuStatus_t menuChannelDetails(uiEvent_t *ev, bool isFirstRun)
 
 static void updateCursor(bool moved)
 {
-	if (uiDataGlobal.currentSelectedChannelNumber != CH_DETAILS_VFO_CHANNEL)
+	if ((uiDataGlobal.currentSelectedChannelNumber != CH_DETAILS_VFO_CHANNEL) && MENU_PAGE_IS_LIST())
 	{
-		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG_MENU_ITEM_SELECTED);
+		MENU_PAGE_CURSOR_COLOURS();
 
 		switch (menuDataGlobal.currentItemIndex)
 		{
@@ -299,11 +315,19 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 	voicePrompt_t rightSideUnitsPrompt;
 	const char *rightSideUnitsStr;
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 
-	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, currentLanguage->channel_details);
+#if defined(HAS_MENU_TILES)
+	menuTilesSetLayout(tilesForMode());
+#endif
 
-	if (uiDataGlobal.FreqEnter.index != 0)
+	bool settingOption = uiQuickKeysShowChoices(buf, SCREEN_LINE_BUFFER_SIZE, MENU_PAGE_TITLE(currentLanguage->channel_details));
+
+	if ((uiDataGlobal.FreqEnter.index != 0)
+#if defined(HAS_MENU_TILES)
+			|| tileTyping
+#endif
+	)
 	{
 		if ((menuDataGlobal.currentItemIndex == CH_DETAILS_RXFREQ) || (menuDataGlobal.currentItemIndex == CH_DETAILS_TXFREQ) || (menuDataGlobal.currentItemIndex == CH_DETAILS_DMRID))
 		{
@@ -330,16 +354,22 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 		}
 
 		displayPrintCentered(32, buf, FONT_SIZE_3);
+#if defined(HAS_MENU_TILES)
+		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
+		displayPrintCore(4, (TILE_SOFTKEYS_Y - 11), "Knob: delete a digit", FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
+		displayThemeResetToDefault();
+		menuTilesSoftKeys("OK", ((menuDataGlobal.currentItemIndex == CH_DETAILS_LOCATION_LAT) || (menuDataGlobal.currentItemIndex == CH_DETAILS_LOCATION_LON)), "CANCEL");
+#endif
 	}
 	else
 	{
-		keypadAlphaEnable = (menuDataGlobal.currentItemIndex == CH_DETAILS_NAME);
+		keypadAlphaEnable = ((menuDataGlobal.currentItemIndex == CH_DETAILS_NAME) && MENU_PAGE_IS_LIST());
 
-		for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+		for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 		{
 			if ((settingOption == false) || (i == 0))
 			{
-				mNum = menuGetMenuOffset(NUM_CH_DETAILS_ITEMS, i);
+				mNum = MENU_PAGE_ITEM(NUM_CH_DETAILS_ITEMS, i);
 				if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 				{
 					continue;
@@ -538,6 +568,18 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 						val_after_dp = tmpChannel.txFreq - val_before_dp * 100000;
 						snprintf(rightSideVar, SCREEN_LINE_BUFFER_SIZE, "Tx:%d.%05d", val_before_dp, val_after_dp);
 						break;
+					case CH_DETAILS_SHIFT: // Tx from Rx
+						{
+							int32_t shift = (int32_t)(tmpChannel.txFreq - tmpChannel.rxFreq);
+
+							leftSide = "Shift";
+							rightSideUnitsPrompt = PROMPT_MEGAHERTZ;
+							rightSideUnitsStr = "MHz";
+							val_before_dp = (abs(shift) / 100000);
+							val_after_dp = ((abs(shift) % 100000) / 100);
+							snprintf(rightSideVar, SCREEN_LINE_BUFFER_SIZE, "%s%d.%03d", ((shift < 0) ? "-" : ""), val_before_dp, val_after_dp);
+						}
+						break;
 					case CH_DETAILS_BANDWIDTH:
 						// Bandwidth
 						leftSide = currentLanguage->bandwidth;
@@ -679,6 +721,11 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 						{
 							snprintf(rightSideVar, SCREEN_LINE_BUFFER_SIZE, "%s", aprsConfigName);
 						}
+						else if (codeplugAPRSConfigGetCount() == 0) // nothing to choose: they are made with the CPS
+						{
+							snprintf(rightSideVar, SCREEN_LINE_BUFFER_SIZE, "no config");
+							rightSideConst = currentLanguage->none;
+						}
 						else
 						{
 							rightSideConst = currentLanguage->none;
@@ -706,7 +753,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 					strcpy(buf, rightSideVar);
 				}
 
-				if ((i == 0) && allowedToSpeakUpdate && (uiDataGlobal.FreqEnter.index == 0))
+				if ((mNum == menuDataGlobal.currentItemIndex) && allowedToSpeakUpdate && (uiDataGlobal.FreqEnter.index == 0))
 				{
 					if (!isFirstRun && (menuDataGlobal.menuOptionsSetQuickkey == 0))
 					{
@@ -838,9 +885,10 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 				}
 			}
 		}
+		MENU_PAGE_FINISH();
 	}
 
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void updateFrequency(int frequency)
@@ -857,6 +905,359 @@ static void updateFrequency(int frequency)
 
 	freqEnterReset();
 }
+
+#if defined(HAS_MENU_TILES)
+// ---------------------------------------------------------------------------
+// Fork: the tiles of this page, see menuTiles.h. 4, 5 and 6 are different on FM and DMR, so the
+// entries of the other mode (n/a) are not shown
+// ---------------------------------------------------------------------------
+static const menuTileRowName_t rowNames[] MENU_TILE_CONST =
+{
+	{ CH_DETAILS_RXFREQ, "Rx" },
+	{ CH_DETAILS_TXFREQ, "Tx" },
+	{ CH_DETAILS_FREQ_STEP, "Step" },
+	{ CH_DETAILS_SHIFT, "Shift" },
+	{ CH_DETAILS_RXCSS, "Rx" },
+	{ CH_DETAILS_TXCSS, "Tx" },
+	{ CH_DETAILS_DMR_CC, "CC" },
+	{ CH_DETAILS_DMR_TS, "TS" },
+	{ CH_DETAILS_RXGROUP, "TGlist" },
+	{ CH_DETAILS_CONTACT, "Contct" },
+	{ CH_DETAILS_DMRID, "ID" },
+	{ CH_DETAILS_DMR_FORCE_DMO, "DMO" },
+	{ CH_DETAILS_TA_TX_TS1, "TS1" },
+	{ CH_DETAILS_TA_TX_TS2, "TS2" },
+	{ CH_DETAILS_ZONE_SKIP, "Z.skip" },
+	{ CH_DETAILS_ALL_SKIP, "A.skip" },
+	{ CH_DETAILS_TOT, "TOT" },
+	{ CH_DETAILS_RXONLY, "RxOnly" },
+	{ CH_DETAILS_VOX, "VOX" },
+	{ CH_DETAILS_USE_LOCATION, "Locat." },
+	{ CH_DETAILS_LOCATION_LAT, "Lat" },
+	{ CH_DETAILS_LOCATION_LON, "Lon" },
+	{ CH_DETAILS_NO_BEEP, "Beep" },
+	{ CH_DETAILS_NO_ECO, "Eco" },
+	{ 0, "" }
+};
+
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &tmpChannel, sizeof(tmpChannel) },
+	{ &RxCSSIndex, sizeof(RxCSSIndex) },
+	{ &TxCSSIndex, sizeof(TxCSSIndex) },
+	{ &RxCSSType, sizeof(RxCSSType) },
+	{ &TxCSSType, sizeof(TxCSSType) },
+	{ &hasAprsConfig, sizeof(hasAprsConfig) },
+	{ &aprsConfig, sizeof(aprsConfig) },
+	{ &aprsConfigName, sizeof(aprsConfigName) },
+	{ NULL, 0 }
+};
+
+#define CHANNEL_TILES_1_TO_3 \
+	{ "Name",   { CH_DETAILS_NAME, MENU_TILE_END } }, \
+	{ "RxFreq", { CH_DETAILS_RXFREQ, CH_DETAILS_FREQ_STEP, MENU_TILE_END } }, \
+	{ "TxFreq", { CH_DETAILS_TXFREQ, CH_DETAILS_SHIFT, MENU_TILE_END } }
+#define CHANNEL_TILES_FROM_7 \
+	{ "Power",  { CH_DETAILS_POWER, MENU_TILE_END } }, \
+	{ "Scan",   { CH_DETAILS_ZONE_SKIP, CH_DETAILS_ALL_SKIP, MENU_TILE_END } }, \
+	{ "APRS",   { CH_DETAILS_APRS_CONFIG, MENU_TILE_END } }, \
+	{ "TX",     { CH_DETAILS_RXONLY, CH_DETAILS_TOT, CH_DETAILS_VOX, MENU_TILE_END } }, \
+	{ "Mode",   { CH_DETAILS_MODE, MENU_TILE_END } }, \
+	{ "More",   { CH_DETAILS_NO_BEEP, CH_DETAILS_NO_ECO, CH_DETAILS_USE_LOCATION, CH_DETAILS_LOCATION_LAT, CH_DETAILS_LOCATION_LON, MENU_TILE_END } }
+
+static const menuTile_t tilesFM[] MENU_TILE_CONST =
+{
+	CHANNEL_TILES_1_TO_3,
+	{ "Tones",  { CH_DETAILS_TXCSS, CH_DETAILS_RXCSS, MENU_TILE_END } },
+	{ "SQL",    { CH_DETAILS_SQUELCH, MENU_TILE_END } },
+	{ "BW",     { CH_DETAILS_BANDWIDTH, MENU_TILE_END } },
+	CHANNEL_TILES_FROM_7
+};
+
+static const menuTile_t tilesDMR[] MENU_TILE_CONST =
+{
+	CHANNEL_TILES_1_TO_3,
+	{ "Call",   { CH_DETAILS_DMR_CC, CH_DETAILS_DMR_TS, CH_DETAILS_RXGROUP, CH_DETAILS_CONTACT, MENU_TILE_END } },
+	{ "ID",     { CH_DETAILS_DMRID, CH_DETAILS_DMR_FORCE_DMO, MENU_TILE_END } },
+	{ "TA",     { CH_DETAILS_TA_TX_TS1, CH_DETAILS_TA_TX_TS2, MENU_TILE_END } },
+	CHANNEL_TILES_FROM_7
+};
+_Static_assert(NUM_CH_DETAILS_ITEMS == 30, "a new entry needs a place in tilesFM / tilesDMR");
+
+static bool channelAllowsCSS(void)
+{
+	return ((tmpChannel.chMode == RADIO_MODE_ANALOG) &&
+			((tmpChannel.aprsConfigIndex == 0) || (hasAprsConfig && (aprsConfig.txFrequency != 0U))));
+}
+
+static bool tileItemApplies(int item)
+{
+	switch (item)
+	{
+		case CH_DETAILS_NAME:
+			return (uiDataGlobal.currentSelectedChannelNumber != CH_DETAILS_VFO_CHANNEL);
+		case CH_DETAILS_RXCSS:
+		case CH_DETAILS_TXCSS:
+			return channelAllowsCSS();
+		case CH_DETAILS_USE_LOCATION:
+		case CH_DETAILS_LOCATION_LAT:
+		case CH_DETAILS_LOCATION_LON:
+			return (rootMenuIsVFO == false);
+		case CH_DETAILS_VOX:
+			return channelAllowsVOX();
+		default:
+			return true;
+	}
+}
+
+static bool tileVoxIsOn(void)
+{
+	return (channelAllowsVOX() && (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_VOX) != 0));
+}
+
+static bool tileValue(int tile, char *buf, size_t size)
+{
+	switch (tile)
+	{
+		case 0:
+			snprintf(buf, size, "%s", channelName);
+			return true;
+
+		case 1:
+		case 2:
+			{
+				uint32_t frequency = ((tile == 1) ? tmpChannel.rxFreq : tmpChannel.txFreq);
+
+				snprintf(buf, size, "%u.%04u", (unsigned)(frequency / 100000U), (unsigned)((frequency % 100000U) / 10U));
+			}
+			return true;
+
+		case 3:
+			if (tmpChannel.chMode == RADIO_MODE_DIGITAL)
+			{
+				snprintf(buf, size, "C%u T%u", tmpChannel.txColor, ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_TIMESLOT_TWO) != 0) ? 2 : 1));
+				return true;
+			}
+			if (channelAllowsCSS())
+			{
+				bool useTx = (TxCSSType != CSS_TYPE_NONE); // the one that opens the repeater
+				uint16_t tone = (useTx ? tmpChannel.txTone : tmpChannel.rxTone);
+				CodeplugCSSTypes_t type = (useTx ? TxCSSType : RxCSSType);
+
+				if (type == CSS_TYPE_CTCSS)
+				{
+					snprintf(buf, size, "%u.%u", (tone / 10), (tone % 10));
+				}
+				else if (type & CSS_TYPE_DCS)
+				{
+					dcsPrintf(buf, size, NULL, tone);
+				}
+				else
+				{
+					snprintf(buf, size, "%s", currentLanguage->none);
+				}
+				return true;
+			}
+			return false;
+
+		case 5:
+			if (tmpChannel.chMode == RADIO_MODE_ANALOG)
+			{
+				snprintf(buf, size, "%s", ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_BW_25K) != 0) ? "25k" : "12.5k"));
+				return true;
+			}
+			return false;
+
+		case 6:
+			if (uiDataGlobal.currentSelectedChannelNumber == CH_DETAILS_VFO_CHANNEL) // always the main power
+			{
+				snprintf(buf, size, "%s%s", getPowerLevel(nonVolatileSettings.txPowerLevel), getPowerLevelUnit(nonVolatileSettings.txPowerLevel));
+				return true;
+			}
+			return false;
+
+		case 7:
+			{
+				bool zoneSkip = (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ZONE_SKIP) != 0);
+				bool allSkip = (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ALL_SKIP) != 0);
+
+				// the scans that stop at this channel
+				snprintf(buf, size, "%s", (zoneSkip ? (allSkip ? currentLanguage->off : "All") : (allSkip ? "Zone" : currentLanguage->on)));
+			}
+			return true;
+
+		case 8:
+			if (hasAprsConfig == false)
+			{
+				snprintf(buf, size, "%s", currentLanguage->none);
+				return true;
+			}
+			return false;
+
+		case 9:
+			// can it transmit? (not the time-out, its "Off" would read as "TX off")
+			snprintf(buf, size, "%s", (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) ? "RxOnly" : (tileVoxIsOn() ? "VOX" : currentLanguage->on)));
+			return true;
+
+		case 11:
+			snprintf(buf, size, "...");
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+static themeItem_t tileColour(int item, bool onTile)
+{
+	switch (item)
+	{
+		case CH_DETAILS_RXONLY: // no transmission
+			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_RX_ONLY) || (onTile && tileVoxIsOn())) ? TILE_WARNING : TILE_GOOD);
+		case CH_DETAILS_ZONE_SKIP:
+			return ((codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ZONE_SKIP) ||
+					(onTile && codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ALL_SKIP))) ? TILE_WARNING : TILE_GOOD);
+		case CH_DETAILS_ALL_SKIP:
+			return (codeplugChannelGetFlag(&tmpChannel, CHANNEL_FLAG_ALL_SKIP) ? TILE_WARNING : TILE_GOOD);
+		case CH_DETAILS_APRS_CONFIG: // set, but not in the codeplug
+			return (((tmpChannel.aprsConfigIndex != 0) && (hasAprsConfig == false)) ? TILE_FAULT : TILE_NEUTRAL);
+		default:
+			return TILE_NEUTRAL;
+	}
+}
+
+// The band of the frequency: as set in Options > Radio > Limits, or that of the radio
+static bool frequencyBand(uint32_t frequency, uint32_t *low, uint32_t *high)
+{
+	const frequencyBand_t *limits = ((nonVolatileSettings.txFreqLimited == BAND_LIMITS_FROM_CPS) ? USER_FREQUENCY_BANDS : DEFAULT_USER_FREQUENCY_BANDS);
+	uint32_t band = trxGetBandFromFrequency(frequency);
+
+	if (band == FREQUENCY_OUT_OF_BAND)
+	{
+		return false;
+	}
+	*low = RADIO_HARDWARE_FREQUENCY_BANDS[band].minFreq;
+	*high = RADIO_HARDWARE_FREQUENCY_BANDS[band].maxFreq;
+	// outside of the limits it is receive only: the band of the radio
+	if ((nonVolatileSettings.txFreqLimited != BAND_LIMITS_NONE) && (frequency >= limits[band].minFreq) && (frequency <= limits[band].maxFreq) &&
+			(limits[band].minFreq < limits[band].maxFreq))
+	{
+		*low = limits[band].minFreq;
+		*high = limits[band].maxFreq;
+	}
+	return true;
+}
+
+static bool tileRange(int item, uint32_t *value, uint32_t *low, uint32_t *high)
+{
+	if ((item != CH_DETAILS_RXFREQ) && (item != CH_DETAILS_TXFREQ))
+	{
+		return false;
+	}
+	*value = ((item == CH_DETAILS_RXFREQ) ? tmpChannel.rxFreq : tmpChannel.txFreq);
+	return frequencyBand(*value, low, high);
+}
+
+// The knob on the Rx or Tx frequency: one step of the channel, within the band
+static void stepFrequency(uint32_t *frequency, int direction)
+{
+	uint32_t low, high;
+	uint32_t next = (*frequency + (direction * VFO_FREQ_STEP_TABLE[VFO_FREQ_STEP_INDEX(tmpChannel.VFOflag5)]));
+
+	if ((uiDataGlobal.FreqEnter.index == 0) && frequencyBand(*frequency, &low, &high) && (next >= low) && (next <= high))
+	{
+		*frequency = next;
+	}
+}
+
+static const char *tileHint(int item)
+{
+	return ((item == CH_DETAILS_NAME) ? "Keys: write  Knob: cursor" : NULL);
+}
+
+#define CHANNEL_TILES(table) \
+{ \
+	MENU_TILES_TABLE(table), \
+	.state = pageState, \
+	.rowNames = rowNames, \
+	.toggles = CHANNEL_TOGGLES, \
+	.typed = CHANNEL_TYPED, \
+	.noKnob = CHANNEL_NO_KNOB, \
+	.applies = tileItemApplies, \
+	.value = tileValue, \
+	.colour = tileColour, \
+	.range = tileRange, \
+	.hint = tileHint \
+}
+#define CHANNEL_TOGGLES (MENU_TILE_BIT(CH_DETAILS_MODE) | MENU_TILE_BIT(CH_DETAILS_DMR_TS) | MENU_TILE_BIT(CH_DETAILS_BANDWIDTH) | \
+			MENU_TILE_BIT(CH_DETAILS_RXONLY) | MENU_TILE_BIT(CH_DETAILS_ZONE_SKIP) | MENU_TILE_BIT(CH_DETAILS_ALL_SKIP) | \
+			MENU_TILE_BIT(CH_DETAILS_VOX) | MENU_TILE_BIT(CH_DETAILS_NO_BEEP) | MENU_TILE_BIT(CH_DETAILS_NO_ECO) | \
+			MENU_TILE_BIT(CH_DETAILS_DMR_FORCE_DMO))
+// The location is typed
+#define CHANNEL_NO_KNOB (MENU_TILE_BIT(CH_DETAILS_USE_LOCATION) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LAT) | \
+			MENU_TILE_BIT(CH_DETAILS_LOCATION_LON))
+#define CHANNEL_TYPED   (MENU_TILE_BIT(CH_DETAILS_NAME) | MENU_TILE_BIT(CH_DETAILS_RXFREQ) | MENU_TILE_BIT(CH_DETAILS_TXFREQ) | \
+			MENU_TILE_BIT(CH_DETAILS_DMRID) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LAT) | MENU_TILE_BIT(CH_DETAILS_LOCATION_LON))
+
+static const menuTiles_t channelTilesFM MENU_TILE_CONST = CHANNEL_TILES(tilesFM);
+static const menuTiles_t channelTilesDMR MENU_TILE_CONST = CHANNEL_TILES(tilesDMR);
+
+static const menuTiles_t *tilesForMode(void)
+{
+	return ((tmpChannel.chMode == RADIO_MODE_DIGITAL) ? &channelTilesDMR : &channelTilesFM);
+}
+
+// The keys that type something, all others: menuTilesHandleEvent()
+static void handleTilesEvent(uiEvent_t *ev)
+{
+	bool isKey = ((ev->events & KEY_EVENT) && ((ev->events & FUNCTION_EVENT) == 0) &&
+			(menuDataGlobal.menuOptionsSetQuickkey == 0) && (menuDataGlobal.menuOptionsTimeout <= 0));
+
+	if (isKey && tileTyping)
+	{
+		bool started = (uiDataGlobal.FreqEnter.index != 0);
+
+		if (started || ((ev->keys.key >= KEY_0) && (ev->keys.key <= KEY_9)))
+		{
+			bool isDelete = (ev->keys.key == KEY_LEFT);
+
+			handleEvent(ev);
+			if (started && (uiDataGlobal.FreqEnter.index == 0) && (isDelete == false)) // complete, or cancelled
+			{
+				tileTyping = false;
+				updateScreen(false, false);
+			}
+		}
+		else if (KEYCHECK_SHORTUP(ev->keys, KEY_RED) || KEYCHECK_SHORTUP(ev->keys, KEY_GREEN) || KEYCHECK_SHORTUP(ev->keys, KEY_HASH))
+		{
+			tileTyping = false;
+			updateScreen(false, true);
+		}
+		return;
+	}
+
+	if (isKey && menuTilesInList())
+	{
+		if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH) && (menuDataGlobal.currentItemIndex != CH_DETAILS_NAME) && (CHANNEL_TYPED & MENU_TILE_BIT(menuDataGlobal.currentItemIndex)))
+		{
+			freqEnterReset();
+			coordinateIsNeg = false;
+			tileTyping = true;
+			updateScreen(false, false);
+			return;
+		}
+	}
+
+	menuTilesHandleEvent(ev, handleEvent);
+
+	if ((menuSystemGetCurrentMenuNumber() == MENU_CHANNEL_DETAILS) && isKey && (menuDataGlobal.currentItemIndex == CH_DETAILS_NAME) &&
+			KEYCHECK_SHORTUP(ev->keys, KEY_GREEN) && (strlen(channelName) == 0) && (menuTilesInList() == false))
+	{
+		menuTilesSetList(true); // it was not saved: the name must not be empty
+		updateScreen(false, false);
+	}
+}
+#endif
 
 static void handleEvent(uiEvent_t *ev)
 {
@@ -880,7 +1281,7 @@ static void handleEvent(uiEvent_t *ev)
 	{
 		if (ev->function == FUNC_REDRAW)
 		{
-			updateScreen(false, false);
+			updateScreen(false, MENU_PAGE_IS_SELECTING());
 			return;
 		}
 		else if ((QUICKKEY_TYPE(ev->function) == QUICKKEY_MENU) && (QUICKKEY_ENTRYID(ev->function) < NUM_CH_DETAILS_ITEMS))
@@ -1182,8 +1583,18 @@ static void handleEvent(uiEvent_t *ev)
 						allowedToSpeakUpdate = (strlen(channelName) == 0);
 					}
 					break;
+#if defined(HAS_MENU_TILES)
+				case CH_DETAILS_RXFREQ:
+					stepFrequency(&tmpChannel.rxFreq, 1);
+					break;
+				case CH_DETAILS_TXFREQ:
+					stepFrequency(&tmpChannel.txFreq, 1);
+					break;
+#else
 				case CH_DETAILS_RXFREQ:
 				case CH_DETAILS_TXFREQ:
+#endif
+				case CH_DETAILS_SHIFT:
 					applyShiftOffset(true);
 					break;
 				case CH_DETAILS_MODE:
@@ -1202,7 +1613,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (tmpChannel.txColor < 15)
 						{
 							tmpChannel.txColor++;
-							trxSetDMRColourCode(tmpChannel.txColor);
+							MENU_PAGE_EFFECT(trxSetDMRColourCode(tmpChannel.txColor));
 						}
 					}
 					break;
@@ -1219,7 +1630,7 @@ static void handleEvent(uiEvent_t *ev)
 						bool voicePromptWasPlaying = voicePromptsIsPlaying();
 
 						cssIncrementFromEvent(ev, &tmpChannel.rxTone, &RxCSSIndex, &RxCSSType);
-						trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone);
+						MENU_PAGE_EFFECT(trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone));
 						announceCSSCode(tmpChannel.rxTone, RxCSSType,
 								(((voicePromptWasPlaying == false) && (nonVolatileSettings.audioPromptMode > AUDIO_PROMPT_MODE_VOICE_LEVEL_2)) ? DIRECTION_RECEIVE : DIRECTION_NONE),
 								(voicePromptWasPlaying == false), AUDIO_PROMPT_MODE_VOICE_LEVEL_1);
@@ -1326,7 +1737,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (nonVolatileSettings.txPowerLevel < (MAX_POWER_SETTING_NUM - 1))
 						{
 							settingsIncrement(nonVolatileSettings.txPowerLevel, 1);
-							trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel);
+							MENU_PAGE_EFFECT(trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel));
 						}
 					}
 					else if (tmpChannel.libreDMR_Power < (MAX_POWER_SETTING_NUM + CODEPLUG_MIN_PER_CHANNEL_POWER))
@@ -1423,8 +1834,18 @@ static void handleEvent(uiEvent_t *ev)
 						allowedToSpeakUpdate = (strlen(channelName) == 0);
 					}
 					break;
+#if defined(HAS_MENU_TILES)
+				case CH_DETAILS_RXFREQ:
+					stepFrequency(&tmpChannel.rxFreq, -1);
+					break;
+				case CH_DETAILS_TXFREQ:
+					stepFrequency(&tmpChannel.txFreq, -1);
+					break;
+#else
 				case CH_DETAILS_RXFREQ:
 				case CH_DETAILS_TXFREQ:
+#endif
+				case CH_DETAILS_SHIFT:
 					applyShiftOffset(false);
 					break;
 				case CH_DETAILS_MODE:
@@ -1444,7 +1865,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (tmpChannel.txColor > 0)
 						{
 							tmpChannel.txColor--;
-							trxSetDMRColourCode(tmpChannel.txColor);
+							MENU_PAGE_EFFECT(trxSetDMRColourCode(tmpChannel.txColor));
 						}
 					}
 					break;
@@ -1461,7 +1882,7 @@ static void handleEvent(uiEvent_t *ev)
 						bool voicePromptWasPlaying = voicePromptsIsPlaying();
 
 						cssDecrementFromEvent(ev, &tmpChannel.rxTone, &RxCSSIndex, &RxCSSType);
-						trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone);
+						MENU_PAGE_EFFECT(trxSetRxCSS(RADIO_DEVICE_PRIMARY, tmpChannel.rxTone));
 						announceCSSCode(tmpChannel.rxTone, RxCSSType,
 								(((voicePromptWasPlaying == false) && (nonVolatileSettings.audioPromptMode > AUDIO_PROMPT_MODE_VOICE_LEVEL_2)) ? DIRECTION_RECEIVE : DIRECTION_NONE),
 								(voicePromptWasPlaying == false), AUDIO_PROMPT_MODE_VOICE_LEVEL_1);
@@ -1586,7 +2007,7 @@ static void handleEvent(uiEvent_t *ev)
 						if (nonVolatileSettings.txPowerLevel > 0)
 						{
 							settingsDecrement(nonVolatileSettings.txPowerLevel, 1);
-							trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel);
+							MENU_PAGE_EFFECT(trxSetPowerFromLevel(nonVolatileSettings.txPowerLevel));
 						}
 					}
 					else if (tmpChannel.libreDMR_Power > 0)
@@ -1886,40 +2307,29 @@ static void resetChannelData(void)
 	memcpy(tmpChannel.name, CHANNEL_UNSET, 5);
 }
 
+// Tx: the next of the usual repeater shifts from Rx
 static void applyShiftOffset(bool increase)
 {
-	// Currently entering frequency;
-	if (uiDataGlobal.FreqEnter.index != 0)
+	const int last = (sizeof(shiftOffsets) - 1);
+	const int direction = (increase ? 1 : -1);
+	const int32_t shift = (int32_t)(tmpChannel.txFreq - tmpChannel.rxFreq);
+
+	if (uiDataGlobal.FreqEnter.index != 0) // entering a frequency
 	{
 		return;
 	}
 
-	if ((increase && (shiftOffsetIndex < shiftOffsetMax)) ||
-			((increase == false) && (shiftOffsetIndex > -shiftOffsetMax)))
+	for (int i = (-last * direction); (i >= -last) && (i <= last); i += direction)
 	{
-		int8_t prevIndex = shiftOffsetIndex;
+		int32_t next = (shiftOffsets[abs(i)] * ((i < 0) ? -10000 : 10000));
 
-		shiftOffsetIndex += (increase ? 1 : -1);
-
-		int8_t shitOffsetValue = (shiftOffsets[abs(shiftOffsetIndex)] * ((shiftOffsetIndex < 0) ? -1 : 1));
-		uint32_t txFreq = (tmpChannel.rxFreq + (shitOffsetValue * 10000));
-
-		// Check Frequency validity
-		if (trxGetBandFromFrequency(txFreq) != FREQUENCY_OUT_OF_BAND)
+		if ((increase && (next > shift)) || ((increase == false) && (next < shift)))
 		{
-			char buf[SCREEN_LINE_BUFFER_SIZE];
-
-			tmpChannel.txFreq = txFreq;
-
-			snprintf(buf, SCREEN_LINE_BUFFER_SIZE, "%s%d.%d MHz", ((shiftOffsetIndex < 0) ? "-" : ""),
-					(shiftOffsets[abs(shiftOffsetIndex)] / 10),	(shiftOffsets[abs(shiftOffsetIndex)] - ((shiftOffsets[abs(shiftOffsetIndex)] / 10) * 10)));
-
-			uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1000, buf, false);
-		}
-		else
-		{
-			shiftOffsetIndex = prevIndex;
-			uiNotificationShow(NOTIFICATION_TYPE_MESSAGE, NOTIFICATION_ID_MESSAGE, 1000, currentLanguage->out_of_band, false);
+			if (trxGetBandFromFrequency(tmpChannel.rxFreq + next) != FREQUENCY_OUT_OF_BAND)
+			{
+				tmpChannel.txFreq = (tmpChannel.rxFreq + next);
+			}
+			return;
 		}
 	}
 }

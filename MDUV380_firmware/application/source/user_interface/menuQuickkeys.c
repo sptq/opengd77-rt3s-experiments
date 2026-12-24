@@ -16,6 +16,7 @@
 #include "user_interface/uiEmcom.h"
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "interfaces/i2s.h"
 #include "functions/aprsRx.h"
 
@@ -85,7 +86,12 @@ static const uint16_t quickkeyChoices[] =
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_NET_CONTROL),
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_WAYPOINTS),
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_SKED),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_SIGNAL),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_DATA),
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_DECODERS),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_DECODER_DTMF),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_DECODER_CW),
+	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_DECODER_STQC),
 	QUICKKEY_ACTIONVALUE(QUICKKEY_ACTION_MENU_DMR_SMS),
 	QUICKKEY_MENUVALUE_CHECKED(MENU_SSTV, 0, 0),
 #endif
@@ -136,6 +142,16 @@ const char *quickkeyActionGetName(quickkeyAction_t action)
 			return "Decoders";
 		case QUICKKEY_ACTION_MENU_DMR_SMS:
 			return "DMR SMS";
+		case QUICKKEY_ACTION_MENU_DATA:
+			return "Data menu";
+		case QUICKKEY_ACTION_MENU_SIGNAL:
+			return "Rx log menu";
+		case QUICKKEY_ACTION_DECODER_DTMF:
+			return "DTMF decoder";
+		case QUICKKEY_ACTION_DECODER_CW:
+			return "CW decoder";
+		case QUICKKEY_ACTION_DECODER_STQC:
+			return "STQC decoder";
 #endif
 		default:
 			break;
@@ -158,6 +174,8 @@ static int quickkeyActionMenu(quickkeyAction_t action)
 		case QUICKKEY_ACTION_MENU_SKED:         return MENU_SKED;
 		case QUICKKEY_ACTION_MENU_DECODERS:     return MENU_DECODERS;
 		case QUICKKEY_ACTION_MENU_DMR_SMS:      return MENU_DMR_SMS;
+		case QUICKKEY_ACTION_MENU_DATA:         return MENU_GROUP_DATA;
+		case QUICKKEY_ACTION_MENU_SIGNAL:       return MENU_GROUP_SIGNAL;
 #endif
 		default:                                return -1;
 	}
@@ -174,6 +192,23 @@ quickkeyAction_t quickkeyActionForMenu(int menuId)
 	}
 	return QUICKKEY_ACTION_NONE;
 }
+
+#if defined(HAS_SSTV_MENU)
+// Fork: the decoders share one screen, each view has its own action: in the order of QUICKKEY_ACTION_DECODER_DTMF ...
+static const int8_t decoderStrings[] = { MENU_STRING_DECODER_DTMF, MENU_STRING_DECODER_CW, MENU_STRING_DECODER_STQC };
+
+quickkeyAction_t quickkeyActionForDecoder(int stringOffset)
+{
+	for (size_t i = 0; i < sizeof(decoderStrings); i++)
+	{
+		if (decoderStrings[i] == stringOffset)
+		{
+			return (quickkeyAction_t)(QUICKKEY_ACTION_DECODER_DTMF + i);
+		}
+	}
+	return QUICKKEY_ACTION_MENU_DECODERS; // the view used last
+}
+#endif
 
 // Runs a quickkey action from the Channel or VFO screen.
 // Returns false when the action is not applicable right now (caller beeps NACK).
@@ -264,8 +299,17 @@ bool quickkeyActionExecute(quickkeyAction_t action, bool isChannelMode)
 		case QUICKKEY_ACTION_MENU_SKED:
 		case QUICKKEY_ACTION_MENU_DECODERS:
 		case QUICKKEY_ACTION_MENU_DMR_SMS:
+		case QUICKKEY_ACTION_MENU_DATA:
+		case QUICKKEY_ACTION_MENU_SIGNAL:
 			// called from the Channel / VFO screen only (applicationMain.c), as the menu quickkeys
 			menuSystemPushNewMenu(quickkeyActionMenu(action));
+			return true;
+
+		case QUICKKEY_ACTION_DECODER_DTMF:
+		case QUICKKEY_ACTION_DECODER_CW:
+		case QUICKKEY_ACTION_DECODER_STQC:
+			menuDecodersSelectView(decoderStrings[action - QUICKKEY_ACTION_DECODER_DTMF]);
+			menuSystemPushNewMenu(MENU_DECODERS);
 			return true;
 #endif
 
@@ -300,9 +344,13 @@ static bool quickkeyValueIsEmpty(uint16_t value)
 	return false;
 }
 
-static const char *quickkeyMenuTitle(int menuId)
+const char *menuTitleOf(int menuId)
 {
-	const menuItemsList_t *lists[] = { &menuDataMainMenu, &menuDataOptions, &menuDataContact };
+	const menuItemsList_t *lists[] = { &menuDataMainMenu, &menuDataOptions, &menuDataContact,
+#if defined(HAS_SSTV_MENU)
+			&menuDataGroupSignal, &menuDataGroupData, &menuDataGroupLocation, &menuDataGroupEmergency, &menuDataGroupInfo
+#endif
+	};
 
 	for (int l = 0; l < (int)(sizeof(lists) / sizeof(lists[0])); l++)
 	{
@@ -381,7 +429,7 @@ static void quickkeyDescribe(uint16_t value, char *buf, size_t bufLen)
 		return;
 	}
 
-	const char *title = quickkeyMenuTitle(menuId);
+	const char *title = menuTitleOf(menuId);
 	int entry = QUICKKEY_ENTRYID(value);
 
 	if (title == NULL)
@@ -429,6 +477,12 @@ static void quickkeyCycle(int slot, bool forward)
 	int choice = quickkeyChoiceIndex(slotValues[slot]);
 	int position = ((choice < 0) ? 0 : (choice + (hasCustomOriginal ? 1 : 0)));
 
+#if defined(HAS_MENU_TILES)
+	if (menuTilesCounting() && (position == (forward ? (numPositions - 1) : 0)))
+	{
+		return; // the list of the choices has an end
+	}
+#endif
 	position = (position + (forward ? 1 : (numPositions - 1))) % numPositions;
 
 	if (hasCustomOriginal)
@@ -485,6 +539,38 @@ static bool quickkeysStore(void)
 // Menu
 // ---------------------------------------------------------------------------
 
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+// Each slot is on its own key
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &slotValues, sizeof(slotValues) },
+	{ NULL, 0 }
+};
+
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "SK2 1",  { 1, MENU_TILE_END } },
+	{ "SK2 2",  { 2, MENU_TILE_END } },
+	{ "SK2 3",  { 3, MENU_TILE_END } },
+	{ "SK2 4",  { 4, MENU_TILE_END } },
+	{ "SK2 5",  { 5, MENU_TILE_END } },
+	{ "SK2 6",  { 6, MENU_TILE_END } },
+	{ "SK2 7",  { 7, MENU_TILE_END } },
+	{ "SK2 8",  { 8, MENU_TILE_END } },
+	{ "SK2 9",  { 9, MENU_TILE_END } },
+	{ "SK2 0",  { 0, MENU_TILE_END } },
+};
+_Static_assert(QUICKKEYS_NUM_SLOTS == 10, "one tile per slot");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	MENU_TILES_TABLE(pageTilesTable),
+	.state = pageState,
+	.noQuickkeys = true
+};
+#endif
+
 menuStatus_t menuQuickkeys(uiEvent_t *ev, bool isFirstRun)
 {
 	if (isFirstRun)
@@ -505,6 +591,7 @@ menuStatus_t menuQuickkeys(uiEvent_t *ev, bool isFirstRun)
 		voicePromptsAppendLanguageString(currentLanguage->menu);
 		voicePromptsAppendPrompt(PROMPT_SILENCE);
 
+		MENU_PAGE_OPEN(&pageTiles);
 		updateScreen(true);
 		return (MENU_STATUS_LIST_TYPE | MENU_STATUS_SUCCESS);
 	}
@@ -514,7 +601,7 @@ menuStatus_t menuQuickkeys(uiEvent_t *ev, bool isFirstRun)
 
 		if (ev->hasEvent)
 		{
-			handleEvent(ev);
+			MENU_PAGE_EVENT(ev, handleEvent);
 		}
 	}
 
@@ -527,12 +614,12 @@ static void updateScreen(bool isFirstRun)
 	char desc[SCREEN_LINE_BUFFER_SIZE];
 	int mNum;
 
-	displayClearBuf();
-	menuDisplayTitle(currentLanguage->quickkeys);
+	MENU_PAGE_CLEAR();
+	menuDisplayTitle(MENU_PAGE_TITLE(currentLanguage->quickkeys));
 
-	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+	for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 	{
-		mNum = menuGetMenuOffset(QUICKKEYS_NUM_SLOTS, i);
+		mNum = MENU_PAGE_ITEM(QUICKKEYS_NUM_SLOTS, i);
 		if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 		{
 			continue;
@@ -548,7 +635,7 @@ static void updateScreen(bool isFirstRun)
 
 		menuDisplayEntry(i, mNum, buf, 2, THEME_ITEM_FG_MENU_ITEM, THEME_ITEM_FG_OPTIONS_VALUE, THEME_ITEM_BG);
 
-		if (i == 0)
+		if (mNum == menuDataGlobal.currentItemIndex)
 		{
 			if (isFirstRun == false)
 			{
@@ -561,7 +648,8 @@ static void updateScreen(bool isFirstRun)
 		}
 	}
 
-	displayRender();
+	MENU_PAGE_FINISH();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)

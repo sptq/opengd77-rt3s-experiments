@@ -31,6 +31,7 @@
 #include "functions/trx.h"
 #include "user_interface/menuSystem.h"
 #include "user_interface/uiUtilities.h"
+#include "user_interface/menuTiles.h"
 #include "user_interface/uiLocalisation.h"
 
 static void updateScreen(bool isFirstRun, bool updateScreen);
@@ -67,6 +68,40 @@ enum
 	MENU_CONTACT_DETAILS_EXISTS,
 	MENU_CONTACT_DETAILS_FULL
 };
+
+#if defined(HAS_MENU_TILES)
+// Fork: the tiles of this page, see menuTiles.h
+static const char *tileHint(int item)
+{
+	return ((item == CONTACT_DETAILS_NAME) ? "Keys: write  Knob: cursor" : "Keys: digits  Knob: delete");
+}
+
+static const menuTileState_t pageState[] MENU_TILE_CONST =
+{
+	{ &tmpContact, sizeof(tmpContact) },
+	{ &digits, sizeof(digits) },
+	{ NULL, 0 }
+};
+
+static const menuTile_t pageTilesTable[] MENU_TILE_CONST =
+{
+	{ "Name",   { CONTACT_DETAILS_NAME, MENU_TILE_END } },
+	{ "Number", { CONTACT_DETAILS_TG, MENU_TILE_END } },
+	{ "Type",   { CONTACT_DETAILS_CALLTYPE, MENU_TILE_END } },
+	{ "TS",     { CONTACT_DETAILS_TS, MENU_TILE_END } },
+};
+_Static_assert(NUM_CONTACT_DETAILS_ITEMS == 4, "a new entry needs a place in pageTilesTable");
+
+static const menuTiles_t pageTiles MENU_TILE_CONST =
+{
+	MENU_TILES_TABLE(pageTilesTable),
+	.state = pageState,
+	.noQuickkeys = true,
+	.typed = (MENU_TILE_BIT(CONTACT_DETAILS_NAME) |
+			MENU_TILE_BIT(CONTACT_DETAILS_TG)),
+	.hint = tileHint
+};
+#endif
 
 menuStatus_t menuContactDetails(uiEvent_t *ev, bool isFirstRun)
 {
@@ -115,6 +150,7 @@ menuStatus_t menuContactDetails(uiEvent_t *ev, bool isFirstRun)
 		menuDataGlobal.currentItemIndex = CONTACT_DETAILS_NAME;
 		menuDataGlobal.numItems = NUM_CONTACT_DETAILS_ITEMS;
 
+		MENU_PAGE_OPEN(&pageTiles);
 		updateScreen(isFirstRun, true);
 		updateCursor(true);
 
@@ -127,7 +163,14 @@ menuStatus_t menuContactDetails(uiEvent_t *ev, bool isFirstRun)
 		updateCursor(false);
 		if (ev->hasEvent || (menuContactDetailsTimeout > 0))
 		{
-			handleEvent(ev);
+			if (menuContactDetailsState == MENU_CONTACT_DETAILS_DISPLAY)
+			{
+				MENU_PAGE_EVENT(ev, handleEvent);
+			}
+			else
+			{
+				handleEvent(ev); // a message
+			}
 		}
 	}
 	return menuContactDetailsExitCode;
@@ -136,9 +179,9 @@ menuStatus_t menuContactDetails(uiEvent_t *ev, bool isFirstRun)
 static void updateCursor(bool moved)
 {
 	// Only display the cursor when the fields are displayed
-	if (menuContactDetailsState == MENU_CONTACT_DETAILS_DISPLAY)
+	if ((menuContactDetailsState == MENU_CONTACT_DETAILS_DISPLAY) && MENU_PAGE_IS_LIST())
 	{
-		displayThemeApply(THEME_ITEM_BG, THEME_ITEM_BG_MENU_ITEM_SELECTED);
+		MENU_PAGE_CURSOR_COLOURS();
 
 		switch (menuDataGlobal.currentItemIndex)
 		{
@@ -166,7 +209,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 	char rightSideVar[SCREEN_LINE_BUFFER_SIZE];
 	voicePrompt_t rightSidePrompt;
 
-	displayClearBuf();
+	MENU_PAGE_CLEAR();
 
 	if (tmpContact.name[0] == 0x00)
 	{
@@ -177,9 +220,12 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 		codeplugUtilConvertBufToString(tmpContact.name, buf, 16);
 	}
 
+#if defined(HAS_MENU_TILES)
+	menuTilesTitle(NULL); // the title is always the contact
+#endif
 	menuDisplayTitle(buf);
 
-	if (menuDataGlobal.currentItemIndex == CONTACT_DETAILS_NAME)
+	if ((menuDataGlobal.currentItemIndex == CONTACT_DETAILS_NAME) && MENU_PAGE_IS_LIST())
 	{
 		keypadAlphaEnable = true;
 	}
@@ -191,9 +237,9 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 	switch (menuContactDetailsState)
 	{
 		case MENU_CONTACT_DETAILS_DISPLAY:
-			for (int i = MENU_START_ITERATION_VALUE; i <= MENU_END_ITERATION_VALUE; i++)
+			for (int i = MENU_START_ITERATION_VALUE; i <= MENU_PAGE_LAST_ITERATION; i++)
 			{
-				mNum = menuGetMenuOffset(NUM_CONTACT_DETAILS_ITEMS, i);
+				mNum = MENU_PAGE_ITEM(NUM_CONTACT_DETAILS_ITEMS, i);
 				if (mNum == MENU_OFFSET_BEFORE_FIRST_ENTRY)
 				{
 					continue;
@@ -258,7 +304,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 									break;
 							}
 
-							if (i == 0)
+							if (mNum == menuDataGlobal.currentItemIndex)
 							{
 								numPos = strlen(leftSide) + 1 + (nLen ? nLen : strlen(rightSideVar));
 							}
@@ -317,7 +363,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 					strcpy(buf, rightSideVar);
 				}
 
-				if ((i == 0) && (allowedToSpeakUpdate))
+				if ((mNum == menuDataGlobal.currentItemIndex) && (allowedToSpeakUpdate))
 				{
 					if (!isFirstRun)
 					{
@@ -367,6 +413,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 						break;
 				}
 			}
+			MENU_PAGE_FINISH();
 			break;
 
 		case MENU_CONTACT_DETAILS_SAVED:
@@ -386,7 +433,7 @@ static void updateScreen(bool isFirstRun, bool allowedToSpeakUpdate)
 			promptsPlayNotAfterTx();
 			break;
 	}
-	displayRender();
+	MENU_PAGE_RENDER();
 }
 
 static void handleEvent(uiEvent_t *ev)
@@ -405,7 +452,12 @@ static void handleEvent(uiEvent_t *ev)
 
 	if ((ev->events & FUNCTION_EVENT) && (ev->function == FUNC_REDRAW))
 	{
+#if defined(HAS_MENU_TILES)
+		updateScreen(false, menuTilesSelectingItem());
+		updateCursor(true);
+#else
 		updateScreen(false, false);
+#endif
 		return;
 	}
 

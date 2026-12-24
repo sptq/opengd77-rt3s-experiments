@@ -252,6 +252,7 @@ void uiUtilityRenderQSODataAndUpdateScreen(void);
 
 // QuickKeys
 void saveQuickkeyMenuIndex(char key, uint8_t menuId, uint8_t entryId, uint8_t function);
+void saveQuickkeyAction(char key, uint8_t action); // Fork: quickkeyAction_t
 void saveQuickkeyMenuLongValue(char key, uint8_t menuId, uint16_t entryiI);
 void saveQuickkeyContactIndex(char key, uint16_t contactId);
 
@@ -349,5 +350,9 @@ uint32_t cpuGetRevision(void);
 uint32_t cpuGetPackage(void);
 int32_t cpuGetFlashSize(void);
 #endif
+
+// Fork: texts that several screens show
+void uiFormatAge(char *buf, size_t size, uint32_t secs);           // "45s", "3m", "2h", "4d"
+void uiFormatFrequency(char *buf, size_t size, uint32_t freq);     // 10 Hz units: "145.600", "145.6125"
 
 #endif

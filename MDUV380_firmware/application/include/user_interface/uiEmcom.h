@@ -66,6 +66,7 @@ void emcomSetChannelAllowed(bool allowed); // channel mode: false for the channe
 void emcomRenderMain(const emcomMainInfo_t *info); // whole screen, rendered
 void emcomRenderStatusBar(bool forceBatteryDisplay); // rows 0..10 (no render)
 void emcomDrawBar(int barWidth, bool isTx);        // S-meter / mic level, y 12..14 (no render)
+void emcomSUnits(int dBm, char *buf, size_t size);  // "S7", "S9+20"
 void emcomDrawRssi(int dBm);                       // S-meter from dBm (no render)
 bool emcomNeedsFullRedraw(uint32_t now);           // state, clock, messages... changed
 
@@ -108,8 +109,13 @@ int16_t emcomUiText(int16_t x, int16_t y, const char *str, ucFont_t font, themeI
 // Small chip around a FONT_SIZE_1 text row at y (10 px high, y - 1 .. y + 8). Returns the width.
 int16_t emcomUiChip(int16_t x, int16_t y, const char *str, themeItem_t colour, emcomChip_t style, bool alignRight);
 int16_t emcomUiKeyValue(int16_t x, int16_t y, const char *key, const char *value, themeItem_t colour); // "KEY value"
-void emcomUiTitle(const char *title, const char *counter); // counter: "3/16", NULL = none
+#define emcomUiTitle(title, counter)   menuDisplayTitleCounter((title), (counter))
 void emcomUiStrip(void);                                   // status strip background (text rows at EMCOM_UI_STRIP_Y + 2)
+// The line below the title, the same on all receive screens: state, level, then what the screen has to say; the receive
+// frequency on the right
+int16_t emcomUiRxStrip(void);                              // all of it, returns the x of the free place
+int16_t emcomUiRxFrequency(void);                          // returns the x of the left side of the frequency
+const char *emcomUiRxState(themeItem_t *colour);           // "RX", "PAUSE"...
 void emcomUiDivider(int16_t y);
 void emcomUiKeyBar(const char *keys);
 void emcomUiConfirmBar(const char *question);              // "<question> GRN YES  ANY NO" (decided on the key release)

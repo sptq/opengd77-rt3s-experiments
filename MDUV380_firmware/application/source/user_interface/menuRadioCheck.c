@@ -72,20 +72,7 @@ static int readability(int dBm, bool dmr)
 
 static int strength(int dBm)
 {
-	int s = (9 + ((dBm + 93) / 6));
-	return ((s < 1) ? 1 : ((s > 9) ? 9 : s));
-}
-
-static void sText(int dBm, char *buf, size_t size)
-{
-	if (dBm > -93)
-	{
-		snprintf(buf, size, "S9+%d", (dBm + 93));
-	}
-	else
-	{
-		snprintf(buf, size, "S%d", strength(dBm));
-	}
+	return CLAMP(((dBm - SMETER_S0) / 4), 0, 9); // the scale of the S-meter
 }
 
 static void text(int16_t x, int16_t y, const char *s, ucFont_t font, themeItem_t fg)
@@ -135,21 +122,21 @@ static void updateScreenEmcom(void)
 	emcomUiStrip();
 	int16_t x = (int16_t)(2 + emcomUiChip(2, (EMCOM_UI_STRIP_Y + 2), (rx ? "RX" : "IDLE"), (rx ? THEME_ITEM_FG_RSSI_BAR : THEME_ITEM_FG_DECORATION),
 			(rx ? EMCOM_CHIP_SOLID : EMCOM_CHIP_OUTLINE), false) + 4);
-	sText(dBm, buf, sizeof(buf));
+	emcomSUnits(dBm, buf, sizeof(buf));
 	x += (int16_t)(emcomUiText(x, (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1_BOLD, THEME_ITEM_FG_HEADER_TEXT, false) + 6);
-	snprintf(buf, sizeof(buf), "%ddBm", dBm);
-	emcomUiText(x, (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1, THEME_ITEM_FG_HEADER_TEXT, false);
 	if (rc.active)
 	{
 		uint32_t ds = ((ticksGetMillis() - rc.start) / 100U);
 
 		snprintf(buf, sizeof(buf), "%u.%us", (unsigned)(ds / 10U), (unsigned)(ds % 10U));
-		emcomUiText((DISPLAY_SIZE_X - 3), (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1, THEME_ITEM_FG_RSSI_BAR, true);
+		emcomUiText(x, (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1, THEME_ITEM_FG_RSSI_BAR, false);
 	}
 	else
 	{
-		emcomUiText((DISPLAY_SIZE_X - 3), (EMCOM_UI_STRIP_Y + 2), ((trxGetMode() == RADIO_MODE_DIGITAL) ? "DMR" : "FM"), FONT_SIZE_1, THEME_ITEM_FG_DECORATION, true);
+		snprintf(buf, sizeof(buf), "%ddBm", dBm);
+		emcomUiText(x, (EMCOM_UI_STRIP_Y + 2), buf, FONT_SIZE_1, THEME_ITEM_FG_HEADER_TEXT, false);
 	}
+	emcomUiRxFrequency();
 
 	if (rc.count == 0U)
 	{
@@ -236,7 +223,7 @@ static void updateScreen(void)
 	displayFillRect((DISPLAY_SIZE_X - 22), 2, 20, 10, false);
 	displayPrintCore((DISPLAY_SIZE_X - 19), 3, (rx ? "RX" : "--"), FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, true);
 
-	sText(dBm, buf, sizeof(buf));
+	emcomSUnits(dBm, buf, sizeof(buf));
 	text(2, y, buf, FONT_SIZE_3, (rx ? THEME_ITEM_FG_RSSI_BAR : THEME_ITEM_FG_DECORATION));
 	snprintf(buf, sizeof(buf), "%d dBm", dBm);
 	text(60, (y + 4), buf, FONT_SIZE_1, THEME_ITEM_FG_DEFAULT);

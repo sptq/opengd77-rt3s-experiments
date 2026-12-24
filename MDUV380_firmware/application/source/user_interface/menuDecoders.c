@@ -20,6 +20,7 @@
 #include "functions/aprsRx.h"
 #include "functions/toneRxDecoders.h"
 #include "functions/ticks.h"
+#include "user_interface/uiEmcom.h"
 
 #if defined(HAS_APRS_RX_MENU) && defined(I2S_APRS_RX)
 
@@ -27,7 +28,7 @@
 #define DEC_CHARS         26     // 160 px / 6 px font
 #define DEC_STATUS_Y      (MENU_HEADER_HEIGHT + 2)
 #define DEC_LIST_Y        (DEC_STATUS_Y + FONT_SIZE_1_HEIGHT + 3)
-#define DEC_FOOTER_H      10
+#define DEC_FOOTER_H      EMCOM_UI_KEYBAR_H
 #define DEC_STQC_BLOCK_H  ((2 * FONT_SIZE_1_HEIGHT) + 2)
 #define DEC_STQC_BLOCKS   ((DISPLAY_SIZE_Y - DEC_FOOTER_H - DEC_LIST_Y) / DEC_STQC_BLOCK_H)
 
@@ -43,50 +44,6 @@ static decView_t decView = DEC_VIEW_DTMF;
 static uint32_t decLastDraw;
 static uint32_t decToneSerial;
 static uint32_t decStqcSerial;
-
-static int16_t decChip(int16_t x, int16_t y, const char *text, themeItem_t colour)
-{
-	int16_t w = (int16_t)((strlen(text) * 6) + 4);
-
-	displayThemeApply(colour, THEME_ITEM_BG);
-	displayFillRect(x, (y - 1), w, (FONT_SIZE_1_HEIGHT + 1), false);
-	displayPrintCore((x + 2), y, text, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, true);
-	displayThemeResetToDefault();
-	return w;
-}
-
-static void decFooter(const char *text, const char *chip, themeItem_t chipColour)
-{
-	int16_t y = (DISPLAY_SIZE_Y - DEC_FOOTER_H);
-
-	displayThemeApply(THEME_ITEM_BG_HEADER_TEXT, THEME_ITEM_BG);
-	displayFillRect(0, y, DISPLAY_SIZE_X, DEC_FOOTER_H, false);
-	displayThemeApply(THEME_ITEM_FG_HEADER_TEXT, THEME_ITEM_BG_HEADER_TEXT);
-	displayPrintCore(3, (y + 1), text, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
-	if (chip)
-	{
-		decChip((DISPLAY_SIZE_X - 2 - (int16_t)((strlen(chip) * 6) + 4)), (y + 1), chip, chipColour);
-	}
-	displayThemeResetToDefault();
-}
-
-static void decAge(uint32_t ms, char *buf, size_t size)
-{
-	uint32_t s = (ms / 1000U);
-
-	if (s < 60U)
-	{
-		snprintf(buf, size, "%us", (unsigned)s);
-	}
-	else if (s < 3600U)
-	{
-		snprintf(buf, size, "%um", (unsigned)(s / 60U));
-	}
-	else
-	{
-		snprintf(buf, size, "%uh", (unsigned)(s / 3600U));
-	}
-}
 
 // Empty view: a heading and a hint (on a DMR channel: the radio must be on FM)
 static void decHint(const char *line1, const char *line2)
@@ -125,11 +82,15 @@ static void decDrawToneText(bool cw)
 		{
 			snprintf(line, sizeof(line), "# VIEW  0 CLR  RED EXIT");
 		}
-		decFooter(line, (cwRxIsKeyed() ? "KEY" : NULL), THEME_ITEM_FG_RSSI_BAR);
+		emcomUiKeyBar(line);
+		if (cwRxIsKeyed())
+		{
+			emcomUiChip((DISPLAY_SIZE_X - 2), (EMCOM_UI_KEYBAR_Y + 2), "KEY", THEME_ITEM_FG_RSSI_BAR, EMCOM_CHIP_SOLID, true);
+		}
 	}
 	else
 	{
-		decFooter("# VIEW  0 CLR  RED EXIT", NULL, THEME_ITEM_FG_DEFAULT);
+		emcomUiKeyBar("# VIEW  0 CLR  RED EXIT");
 	}
 
 	if (len == 0)
@@ -175,7 +136,7 @@ static void decDrawStqc(void)
 	uint32_t count = aprsRxStqcCount();
 	uint32_t now = ticksGetMillis();
 
-	decFooter("# VIEW  0 CLR  RED EXIT", NULL, THEME_ITEM_FG_DEFAULT);
+	emcomUiKeyBar("# VIEW  0 CLR  RED EXIT");
 	if (count == 0)
 	{
 		decHint("Waiting for STQC", "selcall, receive only");
@@ -189,7 +150,7 @@ static void decDrawStqc(void)
 		char addr[STQC_MAX_SYMBOLS + 1];
 		char cmd[STQC_MAX_SYMBOLS + 1];
 
-		decAge((now - call->ms), age, sizeof(age));
+		uiFormatAge(age, sizeof(age), ((now - call->ms) / 1000U));
 		aprsRxStqcFormat(call, line, sizeof(line));
 		displayThemeApply(THEME_ITEM_FG_DEFAULT, THEME_ITEM_BG);
 		displayPrintCore(4, y, line, FONT_SIZE_1_BOLD, TEXT_ALIGN_LEFT, false);
@@ -214,46 +175,17 @@ static void decDrawStqc(void)
 
 static void decDraw(void)
 {
-	static const char *titles[] = { "DTMF decoder", "CW decoder", "STQC selcall" };
+	static const char *titles[] = { "DTMF", "CW", "STQC" };
 	char line[DEC_CHARS + 1];
-	aprsRxStatus_t st;
-	int16_t sy = DEC_STATUS_Y;
-	int16_t x = 2;
-
-	aprsRxGetStatus(&st);
 
 	displayClearBuf();
-	menuDisplayTitle(titles[decView]);
-
-	// Status strip: state chip, audio level, dBm
-	displayThemeApply(THEME_ITEM_BG_HEADER_TEXT, THEME_ITEM_BG);
-	displayFillRect(0, MENU_HEADER_HEIGHT, DISPLAY_SIZE_X, (DEC_LIST_Y - 2 - MENU_HEADER_HEIGHT), false);
-
-	if (st.state == APRS_RX_STATE_LISTENING)
-	{
-		x += decChip(x, sy, "RX", THEME_ITEM_FG_RSSI_BAR) + 4;
-		displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_HEADER_TEXT);
-		displayDrawRect(x, (sy + 1), 42, 6, true);
-		displayThemeApply(THEME_ITEM_FG_RSSI_BAR, THEME_ITEM_BG_HEADER_TEXT);
-		displayFillRect((x + 1), (sy + 2), (int16_t)((st.levelPercent * 40U) / 100U), 4, false);
-	}
-	else
-	{
-		decChip(x, sy, ((trxGetMode() != RADIO_MODE_ANALOG) ? "FM ONLY" : "PAUSE"), THEME_ITEM_FG_RSSI_BAR_S9P);
-	}
-
-	snprintf(line, sizeof(line), "%ddBm", trxGetRSSIdBm(RADIO_DEVICE_PRIMARY));
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_HEADER_TEXT);
-	displayPrintCore((DISPLAY_SIZE_X - 2 - (int16_t)(strlen(line) * 6)), sy, line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
-
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG);
-	displayDrawFastHLine(0, (DEC_LIST_Y - 2), DISPLAY_SIZE_X, true);
-
 	// view position in the title bar
 	snprintf(line, sizeof(line), "%d/%d", (int)(decView + 1), (int)DEC_VIEW_MAX);
-	displayThemeApply(THEME_ITEM_FG_DECORATION, THEME_ITEM_BG_MENU_NAME);
-	displayPrintCore((DISPLAY_SIZE_X - 3 - (int16_t)(strlen(line) * 6)), 4, line, FONT_SIZE_1, TEXT_ALIGN_LEFT, false);
-	displayThemeResetToDefault();
+	menuDisplayTitleCounter(titles[decView], line);
+
+	int16_t x = emcomUiRxStrip();
+	snprintf(line, sizeof(line), "%ddBm", trxGetRSSIdBm(RADIO_DEVICE_PRIMARY));
+	emcomUiText(x, DEC_STATUS_Y, line, FONT_SIZE_1, THEME_ITEM_FG_HEADER_TEXT, false);
 
 	switch (decView)
 	{
@@ -379,6 +311,26 @@ static void decExitCallback(void *data)
 	aprsRxSetMonitor(false);
 }
 
+// The name of each view: its entry in the Data menu, and its quickkey
+static const int8_t decViewString[DEC_VIEW_MAX] =
+{
+	[DEC_VIEW_DTMF] = MENU_STRING_DECODER_DTMF,
+	[DEC_VIEW_CW]   = MENU_STRING_DECODER_CW,
+	[DEC_VIEW_STQC] = MENU_STRING_DECODER_STQC,
+};
+
+// Fork: the Data menu has one entry per decoder
+void menuDecodersSelectView(int stringOffset)
+{
+	for (int v = 0; v < DEC_VIEW_MAX; v++)
+	{
+		if (decViewString[v] == stringOffset)
+		{
+			decView = (decView_t)v;
+		}
+	}
+}
+
 menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 {
 	if (isFirstRun)
@@ -423,7 +375,7 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 			}
 			else if (KEYCHECK_SHORTUP_NUMBER(ev->keys) && BUTTONCHECK_DOWN(ev, BUTTON_SK2))
 			{
-				saveQuickkeyMenuIndex(ev->keys.key, menuSystemGetCurrentMenuNumber(), 0, 0);
+				saveQuickkeyAction(ev->keys.key, quickkeyActionForDecoder(decViewString[decView]));
 			}
 			else if (KEYCHECK_SHORTUP(ev->keys, KEY_HASH))
 			{
@@ -456,6 +408,13 @@ menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 }
 
 #else
+#if defined(HAS_SSTV_MENU)
+void menuDecodersSelectView(int stringOffset)
+{
+	UNUSED_PARAMETER(stringOffset);
+}
+#endif
+
 menuStatus_t menuDecoders(uiEvent_t *ev, bool isFirstRun)
 {
 	UNUSED_PARAMETER(ev);
