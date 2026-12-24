@@ -32,6 +32,7 @@
 #include "user_interface/menuTiles.h"
 #include "user_interface/menuHelp.h"
 #include "user_interface/uiEmcom.h"
+#define UI_ICONS_TABLE
 #include "user_interface/uiIcons.h"
 
 static void updateScreen(bool isFirstRun);
