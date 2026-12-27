@@ -43,6 +43,7 @@
 
 
 #define STORAGE_MAGIC_NUMBER          0x4780 // NOTE: never use 0xDEADBEEF, it's reserved value
+#define STAR_SCAN_ENABLED_VALUE       0x314E4353U // "SCN1". Older settings have no value here.
 // 0x4780: voxTailUnits member change, [1..11] (0.001s AKA no Vox Tail, 0.5 up to 5.0 seconds, 500ms steps)
 // 0x477F: new gpsModeAndBaudsIndex and lastTalkerOnScreenTimer members, need to ensure lastTalkerOnScreenTimer equal to zero
 // 0x477E: set BIT_UI_USES_DOUBLE_HEIGHT to false, and change extendedInfosOnScreen back to false by default
@@ -141,6 +142,11 @@ bool settingsLoadSettings(bool reset)
 		settingsRestoreDefaultSettings();
 		settingsLoadSettings(false);
 		return true;
+	}
+
+	if (!settingsStarScanEnabled())
+	{
+		nonVolatileSettings.starScanSetting = 0;
 	}
 
 	// AGC Off remains stored as 0. Enabled settings retain their persisted
@@ -387,6 +393,7 @@ bool settingsRestoreDefaultSettings(void)
 	nonVolatileSettings.scanDelay = 5U;// 5 seconds
 	nonVolatileSettings.scanStepTime = 0;// 30ms
 	nonVolatileSettings.scanModePause = SCAN_MODE_HOLD;
+	nonVolatileSettings.starScanSetting = 0;
 	nonVolatileSettings.squelchDefaults[RADIO_BAND_VHF]		= 10U;// 1 - 21 = 0 - 100% , same as from the CPS variable squelch
 #if !(defined(PLATFORM_MD9600) || defined(PLATFORM_MD380))
 	nonVolatileSettings.squelchDefaults[RADIO_BAND_220MHz]	= 10U;// 1 - 21 = 0 - 100% , same as from the CPS variable squelch
@@ -676,6 +683,20 @@ void settingsSaveIfNeeded(bool immediately)
 int settingsGetScanStepTimeMilliseconds(void)
 {
 	return TIMESLOT_DURATION + (nonVolatileSettings.scanStepTime * TIMESLOT_DURATION);
+}
+
+bool settingsStarScanEnabled(void)
+{
+	return nonVolatileSettings.starScanSetting == STAR_SCAN_ENABLED_VALUE;
+}
+
+void settingsSetStarScan(bool enabled)
+{
+	uint32_t value = (enabled ? STAR_SCAN_ENABLED_VALUE : 0U);
+	if (nonVolatileSettings.starScanSetting != value)
+	{
+		settingsSet(nonVolatileSettings.starScanSetting, value);
+	}
 }
 
 #if !defined(PLATFORM_GD77S)

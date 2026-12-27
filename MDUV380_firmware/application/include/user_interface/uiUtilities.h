@@ -248,6 +248,8 @@ bool rebuildVoicePromptOnExtraLongSK1(uiEvent_t *ev);
 bool repeatVoicePromptOnSK1(uiEvent_t *ev);
 bool handleMonitorMode(uiEvent_t *ev);
 void uiUtilityDisplayInformation(const char *str, displayInformation_t line, int8_t yOverride);
+#define CHANNEL_STAR_SIZE 9
+void uiUtilityDrawChannelStar(int x, int y);
 void uiUtilityRenderQSODataAndUpdateScreen(void);
 
 // QuickKeys

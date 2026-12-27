@@ -32,6 +32,7 @@ typedef struct
 	const char *zoneName;       // channel mode
 	int         channelNumber;  // channel mode, 1-based
 	int         channelCount;   // channel mode, 0 = unknown
+	bool        channelStarred;
 	char        vfoLetter;      // VFO mode
 	bool        isTransmitting;
 	int         txTimeSecs;

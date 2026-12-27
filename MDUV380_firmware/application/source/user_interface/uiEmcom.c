@@ -1078,11 +1078,17 @@ static void drawHero(const emcomMainInfo_t *info, emcomState_t st)
 	char name[20];
 	codeplugUtilConvertBufToString(currentChannelData->name, name, 16);
 	size_t maxChars = (size_t)((DISPLAY_SIZE_X - nameX) / 8);
-	if (strlen(name) > maxChars)
+	size_t maxNameChars = (size_t)((DISPLAY_SIZE_X - nameX - (info->channelStarred ? CHANNEL_STAR_SIZE + 2 : 0)) / 8);
+	if (strlen(name) > maxNameChars)
 	{
-		name[maxChars] = 0;
+		name[maxNameChars] = 0;
 	}
-	text(nameX, (pal->large ? NAME_Y_LARGE : NAME_Y), name, FONT_SIZE_3, pal->fg, false);
+	int16_t nameY = (pal->large ? NAME_Y_LARGE : NAME_Y);
+	int16_t nameWidth = text(nameX, nameY, name, FONT_SIZE_3, pal->fg, false);
+	if (info->channelStarred)
+	{
+		uiUtilityDrawChannelStar(nameX + nameWidth + 2, nameY + 3);
+	}
 
 	const char *suffix = (txFreqShown ? " TX" : (uiDataGlobal.reverseRepeaterChannel ? " REV" : (uiDataGlobal.talkaround ? " TA" : "")));
 	uint32_t freqCol = (txFreqShown ? pal->tx : pal->info);

@@ -121,6 +121,8 @@ static int directChannelNumber = 0;
 
 static CodeplugChannel_t scanNextChannelData = { .rxFreq = 0 };
 static bool scanNextChannelReady = false;
+static bool scanStarredOnly = false;
+static bool scanUseSkipFlags = true;
 static int scanNextChannelIndex = 0;
 static bool scobAlreadyTriggered = false;
 static bool quickmenuChannelFromVFOHandled = false; // Quickmenu new channel confirmation window
@@ -493,135 +495,71 @@ static void hidesChannelDetails(void)
 	}
 }
 
-static bool canCurrentZoneBeScanned(int *availableChannels)
+static ChannelFlag_t scanSkipFlag(void)
 {
-	int enabledChannels = 0;
-	int chanIdx = codeplugGetLastUsedChannelNumberInCurrentZone();
+	return (CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone) ? CHANNEL_FLAG_ALL_SKIP : CHANNEL_FLAG_ZONE_SKIP);
+}
 
-	if (currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone > 1)
+static bool scanChannelIsSkipped(int channelNumber)
+{
+	CodeplugChannel_t flags;
+	flags.flag4 = 0;
+	codeplugChannelGetDataWithOffsetAndLengthForIndex(channelNumber, &flags, CODEPLUG_CHANNEL_FLAG4_OFFSET, 1);
+	return codeplugChannelGetFlag(&flags, scanSkipFlag()) != 0;
+}
+
+static bool scanChannelIsEligible(int channelNumber)
+{
+	if (!codeplugAllChannelsIndexIsInUse(channelNumber))
 	{
-		int chansInZone = currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone;
+		return false;
+	}
+	return (scanUseSkipFlags ? !scanChannelIsSkipped(channelNumber) :
+			(!scanStarredOnly || codeplugChannelIsStarred(channelNumber)));
+}
 
-		if (CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone))
+static bool scanChannelIsNuisanceDeleted(int channelNumber)
+{
+	for (int i = 0; i < MAX_ZONE_SCAN_NUISANCE_CHANNELS && uiDataGlobal.Scan.nuisanceDelete[i] != -1; i++)
+	{
+		if (uiDataGlobal.Scan.nuisanceDelete[i] == channelNumber)
 		{
-			do
-			{
-				do
-				{
-					chanIdx = ((chanIdx % currentZone.NOT_IN_CODEPLUGDATA_highestIndex) + 1);
-				} while (!codeplugAllChannelsIndexIsInUse(chanIdx));
-
-				chansInZone--;
-				// Get flag4 only
-				codeplugChannelGetDataWithOffsetAndLengthForIndex(chanIdx, &scanNextChannelData, CODEPLUG_CHANNEL_FLAG4_OFFSET, 1);
-
-				if (codeplugChannelGetFlag(&scanNextChannelData, CHANNEL_FLAG_ALL_SKIP) == 0)
-				{
-					enabledChannels++;
-				}
-
-			} while (chansInZone > 0);
-		}
-		else
-		{
-			do
-			{
-				chanIdx = ((chanIdx + 1) % currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone);
-
-				chansInZone--;
-				// Get flag4 only
-				codeplugChannelGetDataWithOffsetAndLengthForIndex(currentZone.channels[chanIdx], &scanNextChannelData, CODEPLUG_CHANNEL_FLAG4_OFFSET, 1);
-
-				if (codeplugChannelGetFlag(&scanNextChannelData, CHANNEL_FLAG_ZONE_SKIP) == 0)
-				{
-					enabledChannels++;
-				}
-
-			} while (chansInZone > 0);
+			return true;
 		}
 	}
-
-	*availableChannels = enabledChannels;
-
-	return (enabledChannels > 1);
+	return false;
 }
 
 static void scanSearchForNextChannel(void)
 {
-	int channel = 0;
+	bool allChannels = CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone);
+	int channelCount = (allChannels ? currentZone.NOT_IN_CODEPLUGDATA_highestIndex : currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone);
+	int firstIndex = (allChannels ? CODEPLUG_CHANNELS_MIN : 0);
 
-	// All Channels virtual zone
-	if (CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone))
+	for (int i = 0; i < channelCount; i++)
 	{
-		do
+		scanNextChannelIndex += uiDataGlobal.Scan.direction;
+		if (scanNextChannelIndex < firstIndex)
 		{
-			do
-			{
-				// rollover (up/down) CODEPLUG_CHANNELS_MIN .. currentZone.NOT_IN_CODEPLUGDATA_highestIndex
-				scanNextChannelIndex = ((uiDataGlobal.Scan.direction == 1) ?
-						((scanNextChannelIndex % currentZone.NOT_IN_CODEPLUGDATA_highestIndex) + 1) :
-						((((scanNextChannelIndex - 1) + currentZone.NOT_IN_CODEPLUGDATA_highestIndex - 1) % currentZone.NOT_IN_CODEPLUGDATA_highestIndex) + 1));
-			} while (!codeplugAllChannelsIndexIsInUse(scanNextChannelIndex));
-
-			// Check if the channel is skipped.
-			// Get flag4 only
-			codeplugChannelGetDataWithOffsetAndLengthForIndex(scanNextChannelIndex, &scanNextChannelData, CODEPLUG_CHANNEL_FLAG4_OFFSET, 1);
-
-		} while ((codeplugChannelGetFlag(&scanNextChannelData, CHANNEL_FLAG_ALL_SKIP) != 0));
-
-		channel = scanNextChannelIndex;
-		codeplugChannelGetDataForIndex(scanNextChannelIndex, &scanNextChannelData);
-	}
-	else
-	{
-		do
-		{
-			// rollover (up/down) 0 .. (currentZone.NOT_IN_CODEPLUGDATA_highestIndex - 1)
-			scanNextChannelIndex = ((uiDataGlobal.Scan.direction == 1) ?
-					((scanNextChannelIndex + 1) % currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone) :
-					((scanNextChannelIndex + currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone - 1) % currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone));
-
-			// Check if the channel is skipped.
-			// Get flag4 only
-			codeplugChannelGetDataWithOffsetAndLengthForIndex(currentZone.channels[scanNextChannelIndex], &scanNextChannelData, CODEPLUG_CHANNEL_FLAG4_OFFSET, 1);
-
-		} while ((codeplugChannelGetFlag(&scanNextChannelData, CHANNEL_FLAG_ZONE_SKIP) != 0));
-
-		channel = currentZone.channels[scanNextChannelIndex];
-		codeplugChannelGetDataForIndex(currentZone.channels[scanNextChannelIndex], &scanNextChannelData);
-	}
-
-	//check all nuisance delete entries and skip channel if there is a match
-	for (int i = 0; i < MAX_ZONE_SCAN_NUISANCE_CHANNELS; i++)
-	{
-		if (uiDataGlobal.Scan.nuisanceDelete[i] == -1)
-		{
-			break;
+			scanNextChannelIndex = firstIndex + channelCount - 1;
 		}
-		else
+		else if (scanNextChannelIndex >= firstIndex + channelCount)
 		{
-			if(uiDataGlobal.Scan.nuisanceDelete[i] == channel)
-			{
-				return;
-			}
+			scanNextChannelIndex = firstIndex;
+		}
+
+		int candidate = (allChannels ? scanNextChannelIndex : currentZone.channels[scanNextChannelIndex]);
+		if (scanChannelIsEligible(candidate) && !scanChannelIsNuisanceDeleted(candidate))
+		{
+			codeplugChannelGetDataForIndex(candidate, &scanNextChannelData);
+			scanNextChannelReady = true;
+			return;
 		}
 	}
-
-	scanNextChannelReady = true;
 }
 
-static void scanApplyNextChannel(void)
+static void scanRestartDwell(void)
 {
-	codeplugSetLastUsedChannelInZone(currentZone.NOT_IN_CODEPLUGDATA_indexNumber, scanNextChannelIndex);
-
-	lastHeardClearLastID();
-
-	memcpy(&channelScreenChannelData, &scanNextChannelData, CODEPLUG_CHANNEL_DATA_STRUCT_SIZE);
-
-	uiChannelModeLoadChannelData(true, false);
-	uiDataGlobal.displayQSOState = QSO_DISPLAY_DEFAULT_SCREEN;
-	uiChannelModeUpdateScreen(0);
-
 	// In DIGITAL Slow mode, we need at least 120ms to see the HR-C6000 to start the TS ISR.
 	if (trxGetMode() == RADIO_MODE_DIGITAL)
 	{
@@ -646,6 +584,72 @@ static void scanApplyNextChannel(void)
 	uiDataGlobal.Scan.state = SCAN_STATE_SCANNING;
 	scanNextChannelReady = false;
 }
+
+static void scanApplyNextChannel(void)
+{
+	codeplugSetLastUsedChannelInZone(currentZone.NOT_IN_CODEPLUGDATA_indexNumber, scanNextChannelIndex);
+
+	lastHeardClearLastID();
+
+	memcpy(&channelScreenChannelData, &scanNextChannelData, CODEPLUG_CHANNEL_DATA_STRUCT_SIZE);
+
+	uiChannelModeLoadChannelData(true, false);
+	uiDataGlobal.displayQSOState = QSO_DISPLAY_DEFAULT_SCREEN;
+	uiChannelModeUpdateScreen(0);
+
+	scanRestartDwell();
+}
+
+static void scanAdvance(void)
+{
+	if (!scanNextChannelReady)
+	{
+		scanSearchForNextChannel();
+	}
+	if (!scanNextChannelReady)
+	{
+		scanStop(false);
+		return;
+	}
+
+	hidesChannelDetails();
+	scanApplyNextChannel();
+	if (uiDataGlobal.Scan.lastIteration)
+	{
+		if (scanUseSkipFlags)
+		{
+			scanStop(false);
+		}
+		else
+		{
+			uiDataGlobal.Scan.availableChannelsCount = 1;
+			uiDataGlobal.Scan.lastIteration = false;
+		}
+	}
+}
+
+#if !defined(PLATFORM_GD77S)
+static void scanResume(void)
+{
+	if ((uiDataGlobal.Scan.state != SCAN_STATE_PAUSED) && (uiDataGlobal.Scan.state != SCAN_STATE_SHORT_PAUSED))
+	{
+		return;
+	}
+
+	int currentChannel = codeplugGetLastUsedChannelNumberInCurrentZone();
+	scanNextChannelIndex = codeplugGetLastUsedChannelInCurrentZone();
+	scanNextChannelReady = false;
+	if ((uiDataGlobal.Scan.availableChannelsCount == 1) && scanChannelIsEligible(currentChannel) &&
+			!scanChannelIsNuisanceDeleted(currentChannel))
+	{
+		scanRestartDwell();
+		uiDataGlobal.displayQSOState = QSO_DISPLAY_DEFAULT_SCREEN;
+		uiChannelModeUpdateScreen(0);
+		return;
+	}
+	scanAdvance();
+}
+#endif
 
 void uiChannelModeLoadChannelData(bool useChannelDataInMemory, bool loadVoicePromptAnnouncement)
 {
@@ -841,6 +845,7 @@ static void emcomRenderChannel(int txTimeSecs, bool isTransmitting)
 	info.zoneName = (CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone) ? currentLanguage->all_channels : currentZoneName);
 	info.channelNumber = (codeplugGetLastUsedChannelInCurrentZone() + (CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone) ? 0 : 1));
 	info.channelCount = currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone;
+	info.channelStarred = settingsStarScanEnabled() && info.channelCount > 0 && codeplugChannelIsStarred(uiDataGlobal.currentSelectedChannelNumber);
 	info.isTransmitting = isTransmitting;
 	info.txTimeSecs = txTimeSecs;
 	info.showDetails = uiDataGlobal.displayChannelSettings;
@@ -951,9 +956,9 @@ void uiChannelModeUpdateScreen(int txTimeSecs)
 				}
 				else
 				{
-					bool channelIsSkipped = (((uiDataGlobal.Scan.active == false) || (uiDataGlobal.Scan.active && (uiDataGlobal.Scan.state == SCAN_STATE_PAUSED))) &&
-							((CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone) && codeplugChannelGetFlag(currentChannelData, CHANNEL_FLAG_ALL_SKIP)) ||
-									((CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone) == false) && codeplugChannelGetFlag(currentChannelData, CHANNEL_FLAG_ZONE_SKIP))));
+					bool channelIsSkipped = !settingsStarScanEnabled() &&
+							(!uiDataGlobal.Scan.active || uiDataGlobal.Scan.state == SCAN_STATE_PAUSED) &&
+							(codeplugChannelGetFlag(currentChannelData, scanSkipFlag()) != 0);
 
 					if (directChannelNumber > 0)
 					{
@@ -1035,6 +1040,16 @@ void uiChannelModeUpdateScreen(int txTimeSecs)
 				}
 
 				uiUtilityDisplayInformation(nameBuf, (uiDataGlobal.reverseRepeaterChannel ? DISPLAY_INFO_CHANNEL_INVERTED : DISPLAY_INFO_CHANNEL), yOverride);
+				if (settingsStarScanEnabled() && currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone > 0 &&
+						codeplugChannelIsStarred(uiDataGlobal.currentSelectedChannelNumber))
+				{
+					int x = MIN((DISPLAY_SIZE_X + (int)strlen(nameBuf) * 8) / 2 + 2, DISPLAY_SIZE_X - CHANNEL_STAR_SIZE);
+					int y = (yOverride == -1 ? DISPLAY_Y_POS_CHANNEL_FIRST_LINE : yOverride) + 3;
+#if defined(PLATFORM_VARIANT_DM1701)
+					y += (dblHeight ? 4 : 0);
+#endif
+					uiUtilityDrawChannelStar(x, y);
+				}
 			}
 
 			if (trxGetMode() == RADIO_MODE_DIGITAL)
@@ -1170,22 +1185,30 @@ static void handleEvent(uiEvent_t *ev)
 	return;
 #else
 
+	bool starScanEnabled = settingsStarScanEnabled();
 	if (uiDataGlobal.Scan.active && (ev->events & KEY_EVENT))
 	{
 		// Key pressed during scanning
-
 		if (BUTTONCHECK_DOWN(ev, BUTTON_SK2) == 0)
 		{
-			// if we are scanning and down key is pressed then enter current channel into nuisance delete array.
-			if((uiDataGlobal.Scan.state == SCAN_STATE_PAUSED) &&
+			bool starScanSkip = starScanEnabled && (ev->keys.key == KEY_STAR);
 #if defined(PLATFORM_MDUV380) || defined(PLATFORM_MD380)
-					(ev->keys.key == KEY_STAR)
+			bool pausedSkipKey = (ev->keys.key == KEY_STAR);
 #else
-					(ev->keys.key == KEY_RIGHT)
+			bool pausedSkipKey = (ev->keys.key == KEY_RIGHT);
 #endif
-			)
+			if (starScanSkip || (pausedSkipKey && (uiDataGlobal.Scan.state == SCAN_STATE_PAUSED)))
 			{
-				// There is two channels available in the Zone, just stop scanning
+				keyboardReset(); // Consume the release even if this ends the scan.
+				if (uiDataGlobal.Scan.availableChannelsCount <= 1)
+				{
+					if (starScanSkip)
+					{
+						scanStop(false);
+					}
+					return;
+				}
+				// The next eligible channel will be the only one left.
 				if (uiDataGlobal.Scan.nuisanceDeleteIndex == (uiDataGlobal.Scan.availableChannelsCount - 2))
 				{
 					uiDataGlobal.Scan.lastIteration = true;
@@ -1193,12 +1216,12 @@ static void handleEvent(uiEvent_t *ev)
 
 				uiDataGlobal.Scan.nuisanceDelete[uiDataGlobal.Scan.nuisanceDeleteIndex] = uiDataGlobal.currentSelectedChannelNumber;
 				uiDataGlobal.Scan.nuisanceDeleteIndex = (uiDataGlobal.Scan.nuisanceDeleteIndex + 1) % MAX_ZONE_SCAN_NUISANCE_CHANNELS;
+				scanNextChannelIndex = codeplugGetLastUsedChannelInCurrentZone();
+				scanNextChannelReady = false;
 				uiDataGlobal.Scan.timer.timeout = SCAN_SKIP_CHANNEL_INTERVAL;	//force scan to continue;
 				uiDataGlobal.Scan.state = SCAN_STATE_SCANNING;
-				keyboardReset();
 				return;
 			}
-
 			// KEY_DOWN/KEY_LEFT reverse the scan direction
 			// (Fork: only while it is moving; held on a signal it stops the scan, so a busy
 			// channel can always be left with the arrows too)
@@ -1212,6 +1235,8 @@ static void handleEvent(uiEvent_t *ev)
 			)
 			{
 				uiDataGlobal.Scan.direction *= -1;
+				scanNextChannelIndex = codeplugGetLastUsedChannelInCurrentZone();
+				scanNextChannelReady = false;
 				keyboardReset();
 				return;
 			}
@@ -1669,6 +1694,21 @@ static void handleEvent(uiEvent_t *ev)
 				uiDataGlobal.displayQSOState = QSO_DISPLAY_DEFAULT_SCREEN;
 				uiChannelModeUpdateScreen(0);
 			}
+			else if (starScanEnabled && !BUTTONCHECK_DOWN(ev, BUTTON_SK1))
+			{
+				int channel = uiDataGlobal.currentSelectedChannelNumber;
+				if ((currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone == 0) ||
+						!codeplugAllChannelsIndexIsInUse(channel) ||
+						!codeplugChannelSetStarred(channel, !codeplugChannelIsStarred(channel)))
+				{
+					menuChannelExitStatus |= MENU_STATUS_ERROR;
+					return;
+				}
+
+				directChannelNumber = 0;
+				uiDataGlobal.displayQSOState = QSO_DISPLAY_DEFAULT_SCREEN;
+				uiChannelModeUpdateScreen(0);
+			}
 			else
 			{
 				if (trxGetMode() == RADIO_MODE_DIGITAL)
@@ -2016,28 +2056,13 @@ static void handleUpKey(uiEvent_t *ev)
 	}
 	else
 	{
-		int16_t nextChan = -1;
-
 		if (uiDataGlobal.Scan.active)
 		{
-			// We are scanning downward
-			// Fork: also while the signal is being checked (short pause), else the key did nothing on a busy channel
-			if ((uiDataGlobal.Scan.state == SCAN_STATE_PAUSED) || (uiDataGlobal.Scan.state == SCAN_STATE_SHORT_PAUSED))
-			{
-				if (uiDataGlobal.Scan.direction == -1)
-				{
-					handleDownKey(ev);
-					return;
-				}
-
-				// Let's select the next channel
-			}
-			else
-			{
-				// We're not paused, we shouldn't change the current channel
-				return;
-			}
+			scanResume();
+			return;
 		}
+
+		int16_t nextChan;
 
 		if (CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone))
 		{
@@ -2071,13 +2096,7 @@ static void handleUpKey(uiEvent_t *ev)
 			}
 		}
 
-		if (uiDataGlobal.Scan.active && (nextChan != -1))
-		{
-			scanNextChannelIndex = nextChan;
-			scanNextChannelReady = true;
-		}
-
-		uiDataGlobal.Scan.timer.timeout = (uiDataGlobal.Scan.active ? 0 : 500); // when scanning is running, don't let it pick another channel
+		uiDataGlobal.Scan.timer.timeout = 500;
 		uiDataGlobal.Scan.state = SCAN_STATE_SCANNING;
 	}
 
@@ -2110,28 +2129,13 @@ static void handleDownKey(uiEvent_t *ev)
 	}
 	else
 	{
-		int16_t prevChan = -1;
-
 		if (uiDataGlobal.Scan.active)
 		{
-			// We are scanning downward
-			// Fork: also while the signal is being checked (short pause)
-			if ((uiDataGlobal.Scan.state == SCAN_STATE_PAUSED) || (uiDataGlobal.Scan.state == SCAN_STATE_SHORT_PAUSED))
-			{
-				if (uiDataGlobal.Scan.direction == 1)
-				{
-					handleUpKey(ev);
-					return;
-				}
-
-				// Let's select the previous channel
-			}
-			else
-			{
-				// We're not paused, we shouldn't change the current channel
-				return;
-			}
+			scanResume();
+			return;
 		}
+
+		int16_t prevChan;
 
 		if (CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone))
 		{
@@ -2165,13 +2169,7 @@ static void handleDownKey(uiEvent_t *ev)
 			}
 		}
 
-		if (uiDataGlobal.Scan.active && (prevChan != -1))
-		{
-			scanNextChannelIndex = prevChan;
-			scanNextChannelReady = true;
-		}
-
-		uiDataGlobal.Scan.timer.timeout = (uiDataGlobal.Scan.active ? 0 : 500); // when scanning is running, don't let it pick another channel
+		uiDataGlobal.Scan.timer.timeout = 500;
 		uiDataGlobal.Scan.state = SCAN_STATE_SCANNING;
 	}
 
@@ -2867,12 +2865,35 @@ static void handleQuickMenuEvent(uiEvent_t *ev)
 //Scan Mode
 static void scanStart(bool longPressBeep)
 {
-	// At least two channels are needed to run a scan process.
-	if (canCurrentZoneBeScanned(&uiDataGlobal.Scan.availableChannelsCount) == false)
+	bool starScanEnabled = settingsStarScanEnabled();
+	bool allChannels = CODEPLUG_ZONE_IS_ALLCHANNELS(currentZone);
+	int channelCount = (allChannels ? currentZone.NOT_IN_CODEPLUGDATA_highestIndex : currentZone.NOT_IN_CODEPLUGDATA_numChannelsInZone);
+	int availableChannels = 0;
+	int starredChannels = 0;
+
+	for (int i = 0; i < channelCount; i++)
+	{
+		int channel = (allChannels ? (i + CODEPLUG_CHANNELS_MIN) : currentZone.channels[i]);
+		if (codeplugAllChannelsIndexIsInUse(channel) && (starScanEnabled || !scanChannelIsSkipped(channel)))
+		{
+			availableChannels++;
+			if (starScanEnabled && codeplugChannelIsStarred(channel))
+			{
+				starredChannels++;
+			}
+		}
+	}
+
+	if (availableChannels < (starScanEnabled ? 1 : 2))
 	{
 		menuChannelExitStatus |= MENU_STATUS_ERROR;
 		return;
 	}
+
+	// The scan keeps the selected policy throughout the session.
+	scanUseSkipFlags = !starScanEnabled;
+	scanStarredOnly = (starredChannels > 0);
+	uiDataGlobal.Scan.availableChannelsCount = (scanStarredOnly ? starredChannels : availableChannels);
 
 	if (voicePromptsIsPlaying())
 	{
@@ -2896,27 +2917,6 @@ static void scanStart(bool longPressBeep)
 
 	uiDataGlobal.Scan.stepTimeMilliseconds = settingsGetScanStepTimeMilliseconds();
 
-	// In DIGITAL (slow) mode, we need at least 120ms to see the HR-C6000 to start the TS ISR.
-	if (trxGetMode() == RADIO_MODE_DIGITAL)
-	{
-		int dwellTime;
-		if(uiDataGlobal.Scan.stepTimeMilliseconds > 150)				// if >150ms use DMR Slow mode
-		{
-			dwellTime = ((currentRadioDevice->trxDMRModeRx == DMR_MODE_DMO) ? SCAN_DMR_SIMPLEX_SLOW_MIN_DWELL_TIME : SCAN_DMR_DUPLEX_SLOW_MIN_DWELL_TIME);
-		}
-		else
-		{
-			dwellTime = ((currentRadioDevice->trxDMRModeRx == DMR_MODE_DMO) ? SCAN_DMR_SIMPLEX_FAST_MIN_DWELL_TIME : (SCAN_DMR_DUPLEX_FAST_MIN_DWELL_TIME + SCAN_DMR_DUPLEX_FAST_EXTRA_DWELL_TIME));
-		}
-
-		uiDataGlobal.Scan.dwellTime = ((uiDataGlobal.Scan.stepTimeMilliseconds < dwellTime) ? dwellTime : uiDataGlobal.Scan.stepTimeMilliseconds);
-	}
-	else
-	{
-		uiDataGlobal.Scan.dwellTime = uiDataGlobal.Scan.stepTimeMilliseconds;
-	}
-
-	uiDataGlobal.Scan.timer.timeout = uiDataGlobal.Scan.dwellTime;
 	uiDataGlobal.Scan.scanType = SCAN_TYPE_NORMAL_STEP;
 
 	// Need to set the melody here, otherwise long press will remain silent
@@ -2926,9 +2926,29 @@ static void scanStart(bool longPressBeep)
 		soundSetMelody(MELODY_KEY_LONG_BEEP);
 	}
 
-	// Set current channel index
-	scanNextChannelIndex = codeplugGetLastUsedChannelNumberInCurrentZone();
+	int currentChannel = codeplugGetLastUsedChannelNumberInCurrentZone();
+	scanNextChannelIndex = codeplugGetLastUsedChannelInCurrentZone();
 	scanNextChannelReady = false;
+
+	if (scanChannelIsEligible(currentChannel))
+	{
+		scanRestartDwell();
+		uiDataGlobal.displayQSOState = QSO_DISPLAY_DEFAULT_SCREEN;
+		uiChannelModeUpdateScreen(0);
+	}
+	else
+	{
+		scanSearchForNextChannel();
+		if (scanNextChannelReady)
+		{
+			scanApplyNextChannel();
+		}
+		else
+		{
+			uiChannelModeStopScanning();
+			menuChannelExitStatus |= MENU_STATUS_ERROR;
+		}
+	}
 }
 
 static void updateTrxID(void)
@@ -3100,6 +3120,20 @@ static void scanning(void)
 #endif
 	}
 
+	// Keep listening without reloading the same channel on every scan step.
+	if (uiDataGlobal.Scan.availableChannelsCount == 1)
+	{
+		if (uiDataGlobal.Scan.timer.timeout > 0)
+		{
+			uiDataGlobal.Scan.timer.timeout--;
+		}
+		else
+		{
+			scanRestartDwell();
+		}
+		return;
+	}
+
 	if(uiDataGlobal.Scan.timer.timeout > 0)
 	{
 		if (scanNextChannelReady == false)
@@ -3111,28 +3145,7 @@ static void scanning(void)
 	}
 	else
 	{
-		// Fork: the search may still be pending (it skipped a nuisance deleted channel on the
-		// last tick): without this the scan stayed on the old channel forever
-		if (scanNextChannelReady == false)
-		{
-			scanSearchForNextChannel();
-		}
-
-		if (scanNextChannelReady)
-		{
-			hidesChannelDetails();
-
-			scanApplyNextChannel();
-
-			// When less than 2 channel remain in the Zone
-			if (uiDataGlobal.Scan.lastIteration)
-			{
-				scanStop(false);
-				return;
-			}
-		}
-
-		uiDataGlobal.Scan.state = SCAN_STATE_SCANNING;
+		scanAdvance();
 	}
 }
 
@@ -4061,7 +4074,7 @@ static void handleEventForGD77S(uiEvent_t *ev)
 					if (uiDataGlobal.Scan.active)
 					{
 						// if we are scanning and down key is pressed then enter current channel into nuisance delete array.
-						if(uiDataGlobal.Scan.state == SCAN_STATE_PAUSED)
+						if ((uiDataGlobal.Scan.availableChannelsCount > 1) && (uiDataGlobal.Scan.state == SCAN_STATE_PAUSED))
 						{
 							// There is two channels available in the Zone, just stop scanning
 							if (uiDataGlobal.Scan.nuisanceDeleteIndex == (uiDataGlobal.Scan.availableChannelsCount - 2))

@@ -471,8 +471,10 @@ static void cpsHandleWriteCommand(void)
 		case 3: // Flash Write
 			if (sector >= 0)
 			{
+				uint32_t address = sector * 4096U;
 				TASK_UNLOCK_WRITE();
-				ok = SPI_Flash_eraseSector(sector * 4096);
+				ok = codeplugChannelStarsInvalidateForWrite(address, SPI_Flash_sectorbuffer, 4096, true) &&
+						SPI_Flash_eraseSector(address);
 				TASK_LOCK_WRITE();
 				if (ok)
 				{
@@ -518,6 +520,13 @@ static void cpsHandleWriteCommand(void)
 				if (length > (COM_REQUESTBUFFER_SIZE - 8))
 				{
 					length = (COM_REQUESTBUFFER_SIZE - 8);
+				}
+				TASK_UNLOCK_WRITE();
+				ok = codeplugChannelStarsInvalidateForWrite(address, (uint8_t *)&com_requestbuffer[8], length, false);
+				TASK_LOCK_WRITE();
+				if (!ok)
+				{
+					break;
 				}
 
 				// Temporary hack to prevent the QuickKeys getting overwritten by the codeplug

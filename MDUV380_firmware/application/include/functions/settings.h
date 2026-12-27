@@ -284,6 +284,7 @@ typedef struct
 	uint8_t				gpsModeAndBaudsIndex;
 #endif
 	uint8_t				lastTalkerOnScreenTimer; // in seconds, 0..30
+	uint32_t			starScanSetting; // Appended to preserve the layout of older settings.
 } settingsStruct_t;
 
 typedef enum DMR_DESTINATION_FILTER_TYPE
@@ -440,6 +441,8 @@ void settingsEraseCustomContent(void);
 //void settingsInitVFOChannel(int vfoNumber);
 void enableVoicePromptsIfLoaded(bool enableFullPrompts);
 int settingsGetScanStepTimeMilliseconds(void);
+bool settingsStarScanEnabled(void);
+void settingsSetStarScan(bool enabled);
 bool settingsLocationIsValid(void);
 double settingsLocationGetLatitude(void);
 double settingsLocationGetLongitude(void);

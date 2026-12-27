@@ -3275,10 +3275,12 @@ static bool validateNewChannel(void)
 			// change the TS on the new channel to whatever the radio is currently set to.
 			codeplugChannelSetFlag(&tempChannel, CHANNEL_FLAG_TIMESLOT_TWO, ((currentTS != 0) ? 1 : 0));
 
-			if (codeplugChannelSaveDataForIndex(newChannelIndex, &tempChannel))
+			if (!codeplugChannelSaveDataForIndex(newChannelIndex, &tempChannel))
 			{
-				codeplugAllChannelsIndexSetUsed(newChannelIndex); //Set channel index as valid
+				nextKeyBeepMelody = (int16_t *)MELODY_NACK_BEEP;
+				return true;
 			}
+			codeplugAllChannelsIndexSetUsed(newChannelIndex); //Set channel index as valid
 
 			// Check if currentZone is initialized
 			if (currentZone.NOT_IN_CODEPLUGDATA_indexNumber == 0xDEADBEEF)

@@ -340,6 +340,7 @@ const stringsTable_t catalanLanguage=
 .aprs_replies			= "Replies", // MaxLen: 16 (with ':' + 2 digits) - APRS options: canned message texts
 .aprs_global			= "Global", // MaxLen: 16
 .global_squelch			= "SQL global",
+.star_scan			= "Escan. amb *",
 };
 /********************************************************************
  *

@@ -39,6 +39,14 @@ Ten sam styl obejmuje całe radio: paski tytułu menu (akcent, wielkie litery, p
 
 Menu główne, Opcje i Kontakty to kafelki z ikonami (4 w rzędzie). Numer w rogu kafelka to klawisz: `1`…`9`, `0` otwiera go od razu; ▲▼ przesuwa zaznaczenie, pełna nazwa jest w dolnym pasku. W listach ustawień nazwa opcji jest po lewej, a wartość wyrównana do prawej.
 
+### Skanowanie kanałów z gwiazdką
+
+W **Opcje → Opcje radia**, tuż pod **Skan->Start** (*Scan On Boot*), ustaw **Skan z \*** na **Tak** i zatwierdź zielonym klawiszem. Domyślne **Nie** zachowuje działanie flag **Zone Skip** i **All Skip** oraz poprzednią funkcję klawisza `*`.
+
+Po włączeniu opcji krótkie `*` poza skanowaniem dodaje lub usuwa żółtą gwiazdkę bieżącego kanału. Skan i ręczne wznowienie obejmują kanały z gwiazdką w bieżącej strefie, a w strefie bez gwiazdek obejmują wszystkie kanały. Flagi **Zone Skip** i **All Skip** są wtedy pomijane.
+
+Podczas skanowania `*` tymczasowo pomija bieżący kanał. Ponowne uruchomienie skanowania usuwa tymczasowe pominięcia. Poza skanowaniem `SK1 + *` zmienia szczelinę DMR lub szerokość pasma FM. Edycja lub usunięcie rekordu kanału przez CPS usuwa gwiazdkę tego kanału.
+
 ### Dziennik: menu główne → Dziennik
 
 Radio samo prowadzi dziennik łączności z czasem UTC: własne nadawanie (częstotliwość, czas), odbiory FM od 2 s (częstotliwość, czas, szczyt dBm), rozmowy DMR (znak, TG), nowe stacje APRS (z odległością), wiadomości APRS (przychodzące, wysłane, ACK), sekwencje DTMF, SOS i jego beacony, obrazki SSTV, włączenie radia. 2048 wpisów w pamięci flash, przetrwa wyłączenie.

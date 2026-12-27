@@ -28,6 +28,7 @@
  */
 
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include "functions/codeplug.h"
 #include "hardware/EEPROM.h"
@@ -37,6 +38,7 @@
 #include "user_interface/uiLocalisation.h"
 #include "user_interface/uiGlobals.h"
 #include "interfaces/settingsStorage.h"
+#include "utils.h"
 
 
 const int CODEPLUG_ADDR_EX_ZONE_BASIC = 0x8000;
@@ -98,6 +100,31 @@ const uint16_t APRS_MAGIC_VERSION = 0x4153;
 
 static uint16_t allChannelsTotalNumOfChannels = 0;
 static uint16_t allChannelsHighestChannelIndex = 0;
+
+// Dedicated sectors after the emulated EEPROM and calibration area, before 0x20000.
+#define CHANNEL_STARS_FLASH_BASE 0x14000U
+#define CHANNEL_STARS_SECTOR_SIZE 4096U
+#define CHANNEL_STARS_PAGE_SIZE 256U
+#define CHANNEL_STARS_MAGIC 0x32525453U // "STR2"
+
+typedef struct
+{
+	uint32_t magic;
+	uint32_t sequence;
+	uint8_t channels[CODEPLUG_CHANNELS_MAX / 8];
+	uint32_t checksum;
+} channelStars_t;
+
+typedef union
+{
+	channelStars_t record;
+	uint8_t bytes[CHANNEL_STARS_PAGE_SIZE];
+} channelStarsPage_t;
+
+_Static_assert(sizeof(channelStars_t) <= CHANNEL_STARS_PAGE_SIZE, "Channel stars must fit in one flash page");
+
+static channelStars_t channelStars;
+static uint32_t channelStarsFlashAddress;
 
 typedef struct
 {
@@ -418,6 +445,201 @@ bool codeplugAllChannelsIndexIsInUse(int index)
 	return false;
 }
 
+static uint32_t channelStarsChecksum(const channelStars_t *record)
+{
+	// FNV-1a detects incomplete page writes during power loss.
+	const uint8_t *bytes = (const uint8_t *)record;
+	uint32_t checksum = 2166136261U;
+	for (size_t i = 0; i < offsetof(channelStars_t, checksum); i++)
+	{
+		checksum = (checksum ^ bytes[i]) * 16777619U;
+	}
+	return checksum;
+}
+
+static void channelStarsInit(void)
+{
+	memset(&channelStars, 0, sizeof(channelStars));
+	channelStarsFlashAddress = 0;
+	if (spiFlashInitHasFailed)
+	{
+		return;
+	}
+
+	for (uint32_t address = CHANNEL_STARS_FLASH_BASE;
+			address < CHANNEL_STARS_FLASH_BASE + 2 * CHANNEL_STARS_SECTOR_SIZE;
+			address += CHANNEL_STARS_PAGE_SIZE)
+	{
+		channelStars_t record;
+		if (SPI_Flash_read(address, (uint8_t *)&record, sizeof(record)) && (record.magic == CHANNEL_STARS_MAGIC) &&
+				(record.checksum == channelStarsChecksum(&record)) &&
+				((channelStarsFlashAddress == 0) || ((int32_t)(record.sequence - channelStars.sequence) > 0)))
+		{
+			channelStars = record;
+			channelStarsFlashAddress = address;
+		}
+	}
+}
+
+static bool channelStarsSave(channelStars_t *updated)
+{
+	if (spiFlashInitHasFailed)
+	{
+		return false;
+	}
+
+	uint32_t sector = CHANNEL_STARS_FLASH_BASE;
+	uint32_t address = sector;
+	if (channelStarsFlashAddress != 0)
+	{
+		sector = channelStarsFlashAddress - (channelStarsFlashAddress % CHANNEL_STARS_SECTOR_SIZE);
+		address = channelStarsFlashAddress + CHANNEL_STARS_PAGE_SIZE;
+	}
+
+	channelStarsPage_t page;
+	for (; address < sector + CHANNEL_STARS_SECTOR_SIZE; address += CHANNEL_STARS_PAGE_SIZE)
+	{
+		if (!SPI_Flash_read(address, page.bytes, sizeof(page.bytes)))
+		{
+			return false;
+		}
+		size_t i = 0;
+		while (i < sizeof(page.bytes) && page.bytes[i] == 0xFF)
+		{
+			i++;
+		}
+		if (i == sizeof(page.bytes))
+		{
+			break;
+		}
+	}
+
+	if (address == sector + CHANNEL_STARS_SECTOR_SIZE)
+	{
+		// Keep the newest valid record while erasing the other sector.
+		address = (sector == CHANNEL_STARS_FLASH_BASE ? sector + CHANNEL_STARS_SECTOR_SIZE : CHANNEL_STARS_FLASH_BASE);
+		if (!SPI_Flash_eraseSector(address))
+		{
+			return false;
+		}
+	}
+
+	updated->magic = CHANNEL_STARS_MAGIC;
+	updated->sequence = channelStars.sequence + 1U;
+	updated->checksum = channelStarsChecksum(updated);
+	memset(page.bytes, 0xFF, sizeof(page.bytes));
+	page.record = *updated;
+	if (!SPI_Flash_writePage(address, page.bytes) ||
+			!SPI_Flash_read(address, page.bytes, sizeof(page.record)) ||
+			(memcmp(&page.record, updated, sizeof(*updated)) != 0))
+	{
+		return false;
+	}
+	channelStars = *updated;
+	channelStarsFlashAddress = address;
+	return true;
+}
+
+bool codeplugChannelIsStarred(int index)
+{
+	if ((index < CODEPLUG_CHANNELS_MIN) || (index > CODEPLUG_CHANNELS_MAX))
+	{
+		return false;
+	}
+	index--;
+	return (channelStars.channels[index / 8] & (1U << (index % 8))) != 0;
+}
+
+bool codeplugChannelSetStarred(int index, bool starred)
+{
+	if ((index < CODEPLUG_CHANNELS_MIN) || (index > CODEPLUG_CHANNELS_MAX))
+	{
+		return false;
+	}
+	if (codeplugChannelIsStarred(index) == starred)
+	{
+		return true;
+	}
+
+	channelStars_t updated = channelStars;
+	index--;
+	updated.channels[index / 8] ^= (1U << (index % 8));
+	return channelStarsSave(&updated);
+}
+
+static uint32_t codeplugChannelStorageAddress(int index)
+{
+	index--;
+	if (index < CODEPLUG_CHANNELS_PER_BANK)
+	{
+		return CODEPLUG_ADDR_CHANNEL_EEPROM + index * CODEPLUG_CHANNEL_DATA_STRUCT_SIZE;
+	}
+	index -= CODEPLUG_CHANNELS_PER_BANK;
+	return FLASH_ADDRESS_OFFSET + CODEPLUG_ADDR_CHANNEL_FLASH + index * CODEPLUG_CHANNEL_DATA_STRUCT_SIZE +
+			16 * (index / CODEPLUG_CHANNELS_PER_BANK);
+}
+
+bool codeplugChannelStarsInvalidateForWrite(uint32_t address, const uint8_t *data, uint32_t length, bool flash)
+{
+	if (length == 0)
+	{
+		return true;
+	}
+
+	uint32_t end = address + length;
+	bool includesEEPROM = (address < codeplugChannelStorageAddress(CODEPLUG_CHANNELS_PER_BANK) + CODEPLUG_CHANNEL_DATA_STRUCT_SIZE) &&
+			(end > (uint32_t)CODEPLUG_ADDR_CHANNEL_HEADER_EEPROM);
+	bool includesFlash = (address < codeplugChannelStorageAddress(CODEPLUG_CHANNELS_MAX) + CODEPLUG_CHANNEL_DATA_STRUCT_SIZE) &&
+			(end > FLASH_ADDRESS_OFFSET + (uint32_t)CODEPLUG_ADDR_CHANNEL_HEADER_FLASH);
+#if defined(STM32F405xx)
+	if (!flash)
+	{
+		return true;
+	}
+#else
+	// These platforms have separate address spaces for EEPROM and SPI flash.
+	includesEEPROM &= !flash;
+#endif
+	includesFlash &= flash;
+	if (!includesEEPROM && !includesFlash)
+	{
+		return true;
+	}
+
+	channelStars_t updated = channelStars;
+	for (int index = CODEPLUG_CHANNELS_MIN; index <= CODEPLUG_CHANNELS_MAX; index++)
+	{
+		bool inEEPROM = (index <= CODEPLUG_CHANNELS_PER_BANK);
+		if (!(inEEPROM ? includesEEPROM : includesFlash) || !codeplugChannelIsStarred(index))
+		{
+			continue;
+		}
+
+		uint32_t start = codeplugChannelStorageAddress(index);
+		int bankIndex = (index - 1) % CODEPLUG_CHANNELS_PER_BANK;
+		uint32_t headerByte = start - bankIndex * CODEPLUG_CHANNEL_DATA_STRUCT_SIZE - 16 + bankIndex / 8;
+		bool changed = (headerByte >= address && headerByte < end && (data[headerByte - address] & (1U << (bankIndex % 8))) == 0);
+		if (!changed && (start < end) && (address < start + CODEPLUG_CHANNEL_DATA_STRUCT_SIZE))
+		{
+			uint32_t first = MAX(start, address);
+			uint32_t count = MIN(end, start + CODEPLUG_CHANNEL_DATA_STRUCT_SIZE) - first;
+			uint8_t oldData[CODEPLUG_CHANNEL_DATA_STRUCT_SIZE];
+			bool readOk = (inEEPROM ? EEPROM_Read(first, oldData, count) : SPI_Flash_read(first, oldData, count));
+			if (!readOk)
+			{
+				return false;
+			}
+			changed = (memcmp(oldData, &data[first - address], count) != 0);
+		}
+		if (changed)
+		{
+			updated.channels[(index - 1) / 8] &= ~(1U << ((index - 1) % 8));
+		}
+	}
+
+	return (memcmp(updated.channels, channelStars.channels, sizeof(updated.channels)) == 0) || channelStarsSave(&updated);
+}
+
 void codeplugAllChannelsIndexSetUsed(int index)
 {
 	if ((index >= CODEPLUG_CHANNELS_MIN) && (index <= CODEPLUG_CHANNELS_MAX))
@@ -599,22 +821,15 @@ bool codeplugChannelLocationIsValid(CodeplugChannel_t *channelBuf)
 
 void codeplugChannelGetDataWithOffsetAndLengthForIndex(int index, CodeplugChannel_t *channelBuf, uint8_t offset, int length)
 {
-	// lower 128 channels are in EEPROM. Remaining channels are in Flash ! (What a mess...)
-	index--; // I think the channel index numbers start from 1 not zero.
-	if (index < 128)
+	uint32_t address = codeplugChannelStorageAddress(index) + offset;
+	uint8_t *data = ((uint8_t *)channelBuf) + offset;
+	if (index <= CODEPLUG_CHANNELS_PER_BANK)
 	{
-		EEPROM_Read((CODEPLUG_ADDR_CHANNEL_EEPROM + index * CODEPLUG_CHANNEL_DATA_STRUCT_SIZE) + offset, ((uint8_t *)channelBuf) + offset, length);
+		EEPROM_Read(address, data, length);
 	}
 	else
 	{
-		int flashReadPos = CODEPLUG_ADDR_CHANNEL_FLASH;
-
-		index -= 128;// First 128 channels are in the EEPROM, so subtract 128 from the number when looking in the Flash
-
-		// Every 128 bytes there seem to be 16 bytes gaps. I don't know why,bits since 16*8 = 128 bits, its likely they are flag bytes to indicate which channel in the next block are in use
-		flashReadPos += 16 * (index / 128);// we just need to skip over that these flag bits when calculating the position of the channel data in memory
-
-		SPI_Flash_read(FLASH_ADDRESS_OFFSET + (flashReadPos + index * CODEPLUG_CHANNEL_DATA_STRUCT_SIZE) + offset, ((uint8_t *)channelBuf) + offset, length);
+		SPI_Flash_read(address, data, length);
 	}
 }
 
@@ -649,6 +864,12 @@ void codeplugChannelGetDataForIndex(int index, CodeplugChannel_t *channelBuf)
 
 bool codeplugChannelSaveDataForIndex(int index, CodeplugChannel_t *channelBuf)
 {
+	// A newly created channel can reuse a slot from an older codeplug.
+	if (!codeplugAllChannelsIndexIsInUse(index) && !codeplugChannelSetStarred(index, false))
+	{
+		return false;
+	}
+
 	bool retVal = true;
 #if defined(PLATFORM_MD9600)
 	bool outOfBandFlag = ((channelBuf->LibreDMR_flag1 & CODEPLUG_CHANNEL_LIBREDMR_FLAG1_OUT_OF_BAND) != 0);
@@ -1656,6 +1877,7 @@ void codeplugInitCaches(void)
 	codeplugInitContactsCache();
 
 	codeplugAllChannelsInitCache();
+	channelStarsInit();
 
 	codeplugZonesInitCache();
 	codeplugRxGroupInitCache();

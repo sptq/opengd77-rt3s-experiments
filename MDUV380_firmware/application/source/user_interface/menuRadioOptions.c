@@ -49,6 +49,7 @@ enum
 	RADIO_OPTIONS_MENU_SCAN_STEP_TIME,
 	RADIO_OPTIONS_MENU_SCAN_MODE,
 	RADIO_OPTIONS_MENU_SCAN_ON_BOOT,
+	RADIO_OPTIONS_MENU_STAR_SCAN,
 #if defined(HAS_GLOBAL_SQUELCH)
 	RADIO_OPTIONS_MENU_GLOBAL_SQUELCH,
 #endif
@@ -151,7 +152,7 @@ static void updateScreen(bool isFirstRun)
 			rightSideUnitsStr = NULL;
 			int squelchBand = -1;
 
-			switch(mNum)
+			switch (mNum)
 			{
 				case RADIO_OPTIONS_MENU_TX_FREQ_LIMITS:// Tx Freq limits
 					leftSide = currentLanguage->band_limits;
@@ -201,6 +202,10 @@ static void updateScreen(bool isFirstRun)
 				case RADIO_OPTIONS_MENU_SCAN_ON_BOOT:
 					leftSide = currentLanguage->scan_on_boot;
 					rightSideConst = (settingsIsOptionBitSet(BIT_SCAN_ON_BOOT_ENABLED) ? currentLanguage->on : currentLanguage->off);
+					break;
+				case RADIO_OPTIONS_MENU_STAR_SCAN:
+					leftSide = currentLanguage->star_scan;
+					rightSideConst = (settingsStarScanEnabled() ? currentLanguage->yes : currentLanguage->no);
 					break;
 #if defined(HAS_GLOBAL_SQUELCH)
 				case RADIO_OPTIONS_MENU_GLOBAL_SQUELCH:
@@ -423,7 +428,7 @@ static void handleEvent(uiEvent_t *ev)
 		{
 			isDirty = true;
 			menuDataGlobal.newOptionSelected = false;
-			switch(menuDataGlobal.currentItemIndex)
+			switch (menuDataGlobal.currentItemIndex)
 			{
 				case RADIO_OPTIONS_MENU_TX_FREQ_LIMITS:
 					if (nonVolatileSettings.txFreqLimited < BAND_LIMITS_FROM_CPS)
@@ -466,6 +471,9 @@ static void handleEvent(uiEvent_t *ev)
 					{
 						settingsSetOptionBit(BIT_SCAN_ON_BOOT_ENABLED, true);
 					}
+					break;
+				case RADIO_OPTIONS_MENU_STAR_SCAN:
+					settingsSetStarScan(true);
 					break;
 #if defined(HAS_GLOBAL_SQUELCH)
 				case RADIO_OPTIONS_MENU_GLOBAL_SQUELCH:
@@ -540,7 +548,7 @@ static void handleEvent(uiEvent_t *ev)
 		{
 			isDirty = true;
 			menuDataGlobal.newOptionSelected = false;
-			switch(menuDataGlobal.currentItemIndex)
+			switch (menuDataGlobal.currentItemIndex)
 			{
 				case RADIO_OPTIONS_MENU_TX_FREQ_LIMITS:
 					if (nonVolatileSettings.txFreqLimited > BAND_LIMITS_NONE)
@@ -583,6 +591,9 @@ static void handleEvent(uiEvent_t *ev)
 					{
 						settingsSetOptionBit(BIT_SCAN_ON_BOOT_ENABLED, false);
 					}
+					break;
+				case RADIO_OPTIONS_MENU_STAR_SCAN:
+					settingsSetStarScan(false);
 					break;
 #if defined(HAS_GLOBAL_SQUELCH)
 				case RADIO_OPTIONS_MENU_GLOBAL_SQUELCH:
@@ -675,6 +686,11 @@ static void handleEvent(uiEvent_t *ev)
 
 static void applySettings(void)
 {
+	if ((nonVolatileSettings.starScanSetting != originalNonVolatileSettings.starScanSetting) &&
+			(menuSystemGetRootMenuNumber() == UI_CHANNEL_MODE) && uiDataGlobal.Scan.active)
+	{
+		uiChannelModeStopScanning();
+	}
 	settingsSaveIfNeeded(true);
 	resetOriginalSettingsData();
 }

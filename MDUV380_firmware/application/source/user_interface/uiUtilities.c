@@ -1589,6 +1589,40 @@ static void displayContactTextInfos(char *text, size_t maxLen, bool isFromTalker
 	displayThemeResetToDefault();
 }
 
+void uiUtilityDrawChannelStar(int x, int y)
+{
+	static const uint16_t rows[CHANNEL_STAR_SIZE] =
+	{
+		0b000010000,
+		0b000010000,
+		0b000111000,
+		0b111111111,
+		0b011111110,
+		0b001111100,
+		0b001111100,
+		0b011000110,
+		0b010000010
+	};
+#if defined(HAS_COLOURS)
+	uint16_t foreground, background;
+	displayGetForegroundAndBackgroundColours(&foreground, &background);
+	displaySetForegroundAndBackgroundColours(displayConvertRGB888ToNative(0xFFD000), background);
+#endif
+	for (int row = 0; row < CHANNEL_STAR_SIZE; row++)
+	{
+		for (int col = 0; col < CHANNEL_STAR_SIZE; col++)
+		{
+			if (rows[row] & (1U << col))
+			{
+				displaySetPixel(x + col, y + row, true);
+			}
+		}
+	}
+#if defined(HAS_COLOURS)
+	displaySetForegroundAndBackgroundColours(foreground, background);
+#endif
+}
+
 void uiUtilityDisplayInformation(const char *str, displayInformation_t line, int8_t yOverride)
 {
 	bool inverted = false;
